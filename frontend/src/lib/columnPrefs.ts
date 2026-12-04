@@ -30,10 +30,11 @@ export function saveVisibleKeys(storageKey: string, keys: readonly string[]): vo
 }
 
 /**
- * Reads a full column order (every key, none hidden) from localStorage. Unlike
- * `loadVisibleKeys`, a stored value that doesn't cover every known key is treated as stale
- * (e.g. a key was added in a later app version) and discarded in favor of defaults — a
- * reorder-only list has no "hide everything" concept to preserve.
+ * Reads a full column order (every key, none hidden) from localStorage. Unknown and duplicate
+ * keys are dropped. When columns were added after the order was saved, the saved order is kept
+ * and each new column is slotted in after the column that precedes it in `defaults` (or first,
+ * if it leads the defaults), so adding a column never wipes a user's arrangement. Nothing
+ * recognisable saved → defaults. A reorder-only list has no "hide everything" concept.
  */
 export function loadColumnOrder<T extends string>(storageKey: string, allKeys: readonly T[], defaults: readonly T[]): T[] {
   try {
@@ -42,8 +43,14 @@ export function loadColumnOrder<T extends string>(storageKey: string, allKeys: r
     const parsed: unknown = JSON.parse(raw)
     if (!Array.isArray(parsed)) return [...defaults]
     const valid = parsed.filter((k): k is T => typeof k === 'string' && (allKeys as readonly string[]).includes(k))
-    const uniqueValid = [...new Set(valid)]
-    return uniqueValid.length === allKeys.length ? uniqueValid : [...defaults]
+    const order = [...new Set(valid)]
+    if (order.length === 0) return [...defaults]
+    defaults.forEach((key, i) => {
+      if (order.includes(key)) return
+      const before = i === 0 ? -1 : order.indexOf(defaults[i - 1])
+      order.splice(before + 1, 0, key)
+    })
+    return order
   } catch {
     return [...defaults]
   }

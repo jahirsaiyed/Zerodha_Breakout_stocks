@@ -8,21 +8,10 @@ import {
   timeframes, tradeDate, unaddableReason, type InstagramSort,
 } from '../lib/instagram'
 import { Badge } from '../components/Badge'
-import { RiskLadder } from '../components/instagram/RiskLadder'
+import { NoticeBanner, apiError, type Notice } from '../components/ui/NoticeBanner'
+import { SummaryStrip } from '../components/ui/SummaryStrip'
+import { RiskLadder } from '../components/ui/RiskLadder'
 import { TradeDrawer } from '../components/instagram/TradeDrawer'
-
-type Notice = { kind: 'ok' | 'warn' | 'error'; title: string; lines?: string[] }
-
-const NOTICE_STYLE: Record<Notice['kind'], string> = {
-  ok: 'border-emerald-200 bg-emerald-50 text-emerald-800',
-  warn: 'border-amber-200 bg-amber-50 text-amber-800',
-  error: 'border-red-200 bg-red-50 text-red-700',
-}
-
-function apiError(e: unknown, fallback: string): string {
-  const msg = (e as { response?: { data?: { error?: string } } })?.response?.data?.error
-  return msg || (e instanceof Error && e.message) || fallback
-}
 
 const QUOTES_REFRESH_MS = 60_000
 
@@ -165,31 +154,14 @@ export function InstagramPage() {
         </div>
       </header>
 
-      {notice && (
-        <div role="status" className={`mt-4 flex items-start justify-between gap-4 rounded-lg border px-4 py-3 text-sm ${NOTICE_STYLE[notice.kind]}`}>
-          <div>
-            <p className="font-medium">{notice.title}</p>
-            {notice.lines?.length ? (
-              <ul className="mt-1 list-disc pl-5">{notice.lines.map(l => <li key={l}>{l}</li>)}</ul>
-            ) : null}
-          </div>
-          <button onClick={() => setNotice(null)} aria-label="Dismiss" className="opacity-60 hover:opacity-100">✕</button>
-        </div>
-      )}
+      {notice && <NoticeBanner notice={notice} onDismiss={() => setNotice(null)} />}
 
-      <section aria-label="Summary" className="mt-5 grid grid-cols-2 divide-gray-200 border-y border-gray-200 sm:grid-cols-4 sm:divide-x">
-        {[
-          { k: 'Setups', v: String(trades.length) },
-          { k: 'Symbols', v: String(new Set(trades.map(t => t.symbol)).size) },
-          { k: 'Median R:R', v: median == null ? '–' : median.toFixed(1) },
-          { k: 'Last imported', v: lastImported ? new Date(lastImported).toLocaleString() : 'never' },
-        ].map(({ k, v }) => (
-          <div key={k} className="px-4 py-3 first:pl-0">
-            <p className="text-xs font-medium uppercase tracking-wide text-gray-400">{k}</p>
-            <p className="mt-1 font-mono text-lg font-semibold text-gray-900">{v}</p>
-          </div>
-        ))}
-      </section>
+      <SummaryStrip items={[
+        { label: 'Setups', value: String(trades.length) },
+        { label: 'Symbols', value: String(new Set(trades.map(t => t.symbol)).size) },
+        { label: 'Median R:R', value: median == null ? '–' : median.toFixed(1) },
+        { label: 'Last imported', value: lastImported ? new Date(lastImported).toLocaleString() : 'never' },
+      ]} />
 
       <section aria-label="Filters" className="mt-4 flex flex-wrap gap-2">
         <input type="search" value={query} onChange={e => setQuery(e.target.value)} aria-label="Search"
