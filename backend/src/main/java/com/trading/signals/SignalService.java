@@ -41,6 +41,15 @@ public class SignalService {
 
     @Transactional
     public SignalResponse create(CreateSignalRequest req) {
+        return createFromSource(req, SignalSource.MANUAL, null);
+    }
+
+    /**
+     * Creates an ACTIVE signal with the same validation as a manual one, recording where it came from
+     * (e.g. INSTAGRAM with a sourceRef identifying the post image and symbol).
+     */
+    @Transactional
+    public SignalResponse createFromSource(CreateSignalRequest req, SignalSource source, String sourceRef) {
         String symbol = req.symbol().toUpperCase().trim();
         if (!instrumentCacheService.isValidNseSymbol(symbol)) {
             throw new IllegalArgumentException("'" + symbol + "' is not a valid NSE equity symbol.");
@@ -53,7 +62,8 @@ public class SignalService {
                 .stopLoss(req.stopLoss())
                 .target(req.target())
                 .riskRewardRatio(rrr)
-                .source(SignalSource.MANUAL)
+                .source(source)
+                .sourceRef(sourceRef)
                 .status(SignalStatus.ACTIVE)
                 .closingBasis(req.closingBasis())
                 .notes(req.notes())

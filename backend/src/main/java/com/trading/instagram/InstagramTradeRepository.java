@@ -1,0 +1,14 @@
+package com.trading.instagram;
+
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+
+import java.util.List;
+
+public interface InstagramTradeRepository extends JpaRepository<InstagramTrade, Long> {
+
+    /** All setups, newest post first, with their linked signal loaded (avoids N+1 on list). */
+    @Query("SELECT t FROM InstagramTrade t LEFT JOIN FETCH t.signal " +
+           "ORDER BY t.postDateUtc DESC, t.imageIndex ASC, t.id ASC")
+    List<InstagramTrade> findAllWithSignal();
+}

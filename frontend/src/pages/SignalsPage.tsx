@@ -2,7 +2,7 @@ import { useState } from 'react'
 import type { ChangeEvent, Dispatch, FormEvent, ReactNode, SetStateAction } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import api from '../lib/api'
-import type { OrderPreview, Position, Signal, SignalQuote, StopLossBasis } from '../lib/types'
+import type { OrderPreview, Position, Signal, SignalQuote, SignalSource, StopLossBasis } from '../lib/types'
 import { Badge, statusVariant, statusLabel } from '../components/Badge'
 import { CustomizePanel } from '../components/CustomizePanel'
 import { loadColumnOrder, saveVisibleKeys } from '../lib/columnPrefs'
@@ -14,6 +14,12 @@ import {
 } from '../lib/signalsColumns'
 
 const BASIS_OPTIONS: StopLossBasis[] = ['DAILY', 'HOURLY', 'WEEKLY']
+
+const SOURCE_BADGE: Record<SignalSource, { label: string; variant: 'indigo' | 'blue' | 'yellow' }> = {
+  MANUAL: { label: 'Manual', variant: 'indigo' },
+  GOOGLE_SHEET: { label: 'Sheet', variant: 'blue' },
+  INSTAGRAM: { label: 'Instagram', variant: 'yellow' },
+}
 
 const SIGNAL_COLUMN_OPTIONS = DEFAULT_SIGNAL_COLUMNS.map(key => ({ key, label: SIGNAL_COLUMN_LABELS[key] }))
 
@@ -513,7 +519,7 @@ export function SignalsPage() {
         )
         : <span className="text-gray-300">—</span>
     },
-    source: sig => <Badge label={sig.source === 'MANUAL' ? 'Manual' : 'Sheet'} variant={sig.source === 'MANUAL' ? 'indigo' : 'blue'} />,
+    source: sig => <Badge label={SOURCE_BADGE[sig.source].label} variant={SOURCE_BADGE[sig.source].variant} />,
     status: sig => <Badge label={statusLabel(sig.status)} variant={statusVariant(sig.status)} />,
   }
 

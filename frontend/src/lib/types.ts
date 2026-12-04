@@ -7,6 +7,8 @@ export interface SignalQuote {
 
 export type StopLossBasis = 'DAILY' | 'HOURLY' | 'WEEKLY'
 
+export type SignalSource = 'GOOGLE_SHEET' | 'MANUAL' | 'INSTAGRAM'
+
 export interface Signal {
   id: number
   symbol: string
@@ -14,7 +16,7 @@ export interface Signal {
   stopLoss: number
   target: number
   riskRewardRatio: number
-  source: 'GOOGLE_SHEET' | 'MANUAL'
+  source: SignalSource
   sourceRef: string | null
   status: 'ACTIVE' | 'EXPIRED' | 'CANCELLED'
   closingBasis: StopLossBasis
@@ -133,4 +135,46 @@ export interface HealthResponse {
   lastSyncAdded: number
   lastSyncModified: number
   zerodhaStatuses: { userId: number; email: string; connected: boolean }[]
+}
+
+export interface InstagramTrade {
+  id: number
+  symbol: string
+  timeframe: string | null
+  chartDate: string | null
+  direction: string | null
+  entryLevel: number | null
+  stopLoss: number | null
+  stopLossNote: string | null
+  targets: number[]
+  potentialMovePct: number | null
+  notes: string | null
+  postShortcode: string
+  postUrl: string | null
+  postDateUtc: string | null
+  imageIndex: number
+  caption: string | null
+  signalId: number | null
+  signalStatus: Signal['status'] | null
+  importedAt: string
+  updatedAt: string
+}
+
+export interface InstagramImportResult {
+  added: number
+  updated: number
+  unchanged: number
+  skipped: number
+}
+
+export interface AddToSignalsItem {
+  instagramTradeId: number
+  symbol: string | null
+  added: boolean
+  signalId: number | null
+  error: string | null
+}
+
+export interface AddToSignalsResult {
+  results: AddToSignalsItem[]
 }
