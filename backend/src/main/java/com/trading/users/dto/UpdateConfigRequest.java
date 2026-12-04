@@ -18,5 +18,6 @@ public record UpdateConfigRequest(
     Boolean partialProfitBookingEnabled,
     @DecimalMin("1") @DecimalMax("99") BigDecimal partialProfitBookingPercent,
     Boolean autoTradeInstagram,
-    Boolean nearStopAlertsEnabled
+    Boolean nearStopAlertsEnabled,
+    Boolean autoAddInstagramSignals
 ) {}

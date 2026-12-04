@@ -187,7 +187,8 @@ export function SettingsPage() {
 
   const togglePause = useMutation({
     mutationFn: (patch: Partial<Pick<UserConfig,
-      'tradingPaused' | 'syncPaused' | 'partialProfitBookingEnabled' | 'autoTradeInstagram' | 'nearStopAlertsEnabled'>>) =>
+      'tradingPaused' | 'syncPaused' | 'partialProfitBookingEnabled' | 'autoTradeInstagram' | 'nearStopAlertsEnabled'
+      | 'autoAddInstagramSignals'>>) =>
       api.put('/users/me/config', patch),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['config'] })
@@ -500,6 +501,22 @@ export function SettingsPage() {
         <p className="mb-4 mt-1 text-xs text-gray-400">These apply immediately.</p>
         <div className="divide-y divide-gray-100">
           <div className="flex items-start justify-between gap-4 pb-4">
+            <div>
+              <p className="text-sm font-medium text-gray-800">Auto-add Instagram setups to signals</p>
+              <p className="mt-0.5 text-xs text-gray-400">
+                Once a night (2:30 AM), new setups on the Instagram page from the last 7 days are added to
+                Signals, one per stock, skipping stocks that already have an active signal. Telegram tells you
+                what was added. When off, use <b>Add to signals</b> on the Instagram page.
+              </p>
+            </div>
+            <Toggle
+              label="Auto-add Instagram setups to signals"
+              checked={config?.autoAddInstagramSignals ?? false}
+              onChange={v => togglePause.mutate({ autoAddInstagramSignals: v })}
+              disabled={togglePause.isPending}
+            />
+          </div>
+          <div className="flex items-start justify-between gap-4 py-4">
             <div>
               <p className="text-sm font-medium text-gray-800">Auto-trade Instagram signals</p>
               <p className="mt-0.5 text-xs text-gray-400">

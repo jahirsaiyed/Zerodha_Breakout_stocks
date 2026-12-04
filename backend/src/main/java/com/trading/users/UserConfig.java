@@ -65,6 +65,9 @@ public class UserConfig {
     @Builder.Default
     @Column(name = "near_stop_alerts_enabled", nullable = false) private Boolean nearStopAlertsEnabled = true;
 
+    @Builder.Default
+    @Column(name = "auto_add_instagram_signals", nullable = false) private Boolean autoAddInstagramSignals = false;
+
     @UpdateTimestamp
     @Column(name = "updated_at", nullable = false) private LocalDateTime updatedAt;
 }

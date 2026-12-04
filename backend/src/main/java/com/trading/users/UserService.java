@@ -88,6 +88,7 @@ public class UserService {
         if (req.partialProfitBookingPercent() != null) cfg.setPartialProfitBookingPercent(req.partialProfitBookingPercent());
         if (req.autoTradeInstagram() != null) cfg.setAutoTradeInstagram(req.autoTradeInstagram());
         if (req.nearStopAlertsEnabled() != null) cfg.setNearStopAlertsEnabled(req.nearStopAlertsEnabled());
+        if (req.autoAddInstagramSignals() != null) cfg.setAutoAddInstagramSignals(req.autoAddInstagramSignals());
         return toConfigResponse(userConfigRepository.save(cfg));
     }
 
@@ -152,7 +153,8 @@ public class UserService {
                 cfg.getPartialProfitBookingEnabled(),
                 cfg.getPartialProfitBookingPercent(),
                 cfg.getAutoTradeInstagram(),
-                cfg.getNearStopAlertsEnabled());
+                cfg.getNearStopAlertsEnabled(),
+                cfg.getAutoAddInstagramSignals());
     }
 
     private BotIdentity fetchBotIdentity(String rawToken) {

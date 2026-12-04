@@ -20,12 +20,17 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -35,6 +40,8 @@ public class InstagramTradeService {
 
     static final String INSTAGRAM_URL_PREFIX = "https://www.instagram.com/";
     private static final int MAX_TARGETS = 20;
+    /** The nightly auto-add ignores setups older than this, so a first run doesn't add months-old ideas. */
+    static final int AUTO_ADD_MAX_AGE_DAYS = 7;
 
     private final InstagramTradeRepository tradeRepository;
     private final SignalRepository signalRepository;
@@ -111,6 +118,47 @@ public class InstagramTradeService {
             results.add(addOne(id));
         }
         return new AddToSignalsResult(List.copyOf(results));
+    }
+
+    /**
+     * Adds setups that have never been a signal and were charted in the last {@link #AUTO_ADD_MAX_AGE_DAYS}
+     * days. Takes the newest setup per symbol and skips symbols that already have an active signal.
+     */
+    public AddToSignalsResult addRecentToSignals(LocalDate today) {
+        LocalDate cutoff = today.minusDays(AUTO_ADD_MAX_AGE_DAYS);
+        Set<String> activeSymbols = new HashSet<>();
+        signalRepository.findByStatus(SignalStatus.ACTIVE)
+                .forEach(s -> activeSymbols.add(s.getSymbol().toUpperCase(Locale.ROOT)));
+
+        List<Long> ids = new ArrayList<>();
+        tradeRepository.findBySignalIsNull().stream()
+                .filter(t -> isOnOrAfter(setupDate(t), cutoff))
+                .sorted(Comparator.comparing(InstagramTradeService::setupDate).reversed())
+                .forEach(t -> {
+                    if (activeSymbols.add(t.getSymbol().toUpperCase(Locale.ROOT))) ids.add(t.getId());
+                });
+        return addToSignals(ids);
+    }
+
+    /** The chart date, or else the post date; null when neither can be read. */
+    static LocalDate setupDate(InstagramTrade t) {
+        LocalDate chart = parseDate(t.getChartDate());
+        if (chart != null) return chart;
+        String post = t.getPostDateUtc();
+        return post == null || post.length() < 10 ? null : parseDate(post.substring(0, 10));
+    }
+
+    private static LocalDate parseDate(String s) {
+        if (s == null) return null;
+        try {
+            return LocalDate.parse(s);
+        } catch (DateTimeParseException e) {
+            return null;
+        }
+    }
+
+    private static boolean isOnOrAfter(LocalDate date, LocalDate cutoff) {
+        return date != null && !date.isBefore(cutoff);
     }
 
     private AddToSignalsResult.Item addOne(Long id) {

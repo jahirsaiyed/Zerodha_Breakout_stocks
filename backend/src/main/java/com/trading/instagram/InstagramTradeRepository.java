@@ -12,6 +12,9 @@ public interface InstagramTradeRepository extends JpaRepository<InstagramTrade, 
            "ORDER BY t.postDateUtc DESC, t.imageIndex ASC, t.id ASC")
     List<InstagramTrade> findAllWithSignal();
 
+    /** Setups that have never been turned into a signal. */
+    List<InstagramTrade> findBySignalIsNull();
+
     @Query("SELECT DISTINCT t.symbol FROM InstagramTrade t ORDER BY t.symbol")
     List<String> findDistinctSymbols();
 }
