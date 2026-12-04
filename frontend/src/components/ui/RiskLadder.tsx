@@ -1,4 +1,4 @@
-import { fmtLevel } from '../../lib/instagram'
+import { fmtLevel } from '../../lib/levels'
 
 interface RiskLadderProps {
   stop: number | null

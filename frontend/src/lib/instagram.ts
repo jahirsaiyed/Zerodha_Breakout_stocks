@@ -1,5 +1,6 @@
 // Helpers for the Instagram tab. Metrics match Breakout Desk's table (final target, R:R, upside %).
 import type { InstagramTrade } from './types'
+import { median } from './levels'
 
 export const EXPORT_FORMAT = 'breakout-desk-trades'
 export const MAX_IMPORT_BYTES = 10 * 1024 * 1024
@@ -69,8 +70,7 @@ export function filterAndSort(
 }
 
 export function medianRiskReward(trades: InstagramTrade[]): number | null {
-  const rrs = trades.map(t => metrics(t).rr).filter((v): v is number => v != null).sort((a, b) => a - b)
-  return rrs.length ? rrs[Math.floor(rrs.length / 2)] : null
+  return median(trades.map(t => metrics(t).rr).filter((v): v is number => v != null))
 }
 
 export function timeframes(trades: InstagramTrade[]): string[] {
@@ -92,20 +92,4 @@ export function parseExportFile(text: string): unknown {
   return data
 }
 
-/** % the current price is above (+) or below (-) the entry level. */
-export function diffFromEntryPct(ltp: number | null | undefined, entry: number | null): number | null {
-  if (ltp == null || entry == null || entry <= 0) return null
-  return ((ltp - entry) / entry) * 100
-}
-
-/** Same colours as the Signals page's "vs Entry": below entry red, within 5% amber, beyond green. */
-export function diffTone(diff: number | null): string {
-  if (diff === null) return 'text-gray-400'
-  if (diff < 0) return 'bg-red-50 text-red-600'
-  if (diff < 5) return 'bg-amber-50 text-amber-700'
-  return 'bg-emerald-50 text-emerald-700'
-}
-
-export function fmtLevel(n: number | null): string {
-  return n == null ? '–' : n.toLocaleString('en-IN', { maximumFractionDigits: 2 })
-}
+export { diffFromEntryPct, diffTone, fmtLevel } from './levels'

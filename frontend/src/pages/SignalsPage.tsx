@@ -1,9 +1,8 @@
-import { useState } from 'react'
-import type { ChangeEvent, Dispatch, FormEvent, ReactNode, SetStateAction } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import type { ChangeEvent, FormEvent } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import api from '../lib/api'
-import type { OrderPreview, Position, Signal, SignalQuote, SignalSource, StopLossBasis } from '../lib/types'
-import { Badge, statusVariant, statusLabel } from '../components/Badge'
+import type { Position, Signal, SignalQuote, SignalSource, StopLossBasis } from '../lib/types'
 import { CustomizePanel } from '../components/CustomizePanel'
 import { loadColumnOrder, saveVisibleKeys } from '../lib/columnPrefs'
 import {
@@ -12,325 +11,44 @@ import {
   SIGNAL_COLUMN_LABELS,
   type SignalColumnKey,
 } from '../lib/signalsColumns'
-
-const BASIS_OPTIONS: StopLossBasis[] = ['DAILY', 'HOURLY', 'WEEKLY']
-
-const SOURCE_BADGE: Record<SignalSource, { label: string; variant: 'indigo' | 'blue' | 'yellow' }> = {
-  MANUAL: { label: 'Manual', variant: 'indigo' },
-  GOOGLE_SHEET: { label: 'Sheet', variant: 'blue' },
-  INSTAGRAM: { label: 'Instagram', variant: 'yellow' },
-}
+import {
+  NO_FILTERS, filterAndSortSignals, summarize, type SignalFilters, type SignalSort, type StatusFilter,
+} from '../lib/signals'
+import { PlaceOrderModal, RecordManualOrderModal } from '../components/signals/OrderModals'
+import { SignalDrawer } from '../components/signals/SignalDrawer'
+import {
+  BASIS_OPTIONS, NUMERIC_COLUMNS, SIGNAL_CELLS, inputCls, type CellCtx, type EditState,
+} from '../components/signals/signalCells'
+import { NoticeBanner, apiError, type Notice } from '../components/ui/NoticeBanner'
+import { SummaryStrip } from '../components/ui/SummaryStrip'
 
 const SIGNAL_COLUMN_OPTIONS = DEFAULT_SIGNAL_COLUMNS.map(key => ({ key, label: SIGNAL_COLUMN_LABELS[key] }))
-
 const EMPTY = { symbol: '', entryPrice: '', stopLoss: '', target: '', closingBasis: 'DAILY' as StopLossBasis, notes: '' }
+const NOTICE_TIMEOUT_MS = 8000
+const QUOTES_REFRESH_MS = 60_000
 
-type EditState = { id: number; entryPrice: string; stopLoss: string; target: string; closingBasis: StopLossBasis; notes: string }
+const SOURCE_OPTIONS: { value: SignalSource | ''; label: string }[] = [
+  { value: '', label: 'All sources' },
+  { value: 'GOOGLE_SHEET', label: 'Sheet' },
+  { value: 'INSTAGRAM', label: 'Instagram' },
+  { value: 'MANUAL', label: 'Manual' },
+]
+const STATUS_OPTIONS: { value: StatusFilter; label: string }[] = [
+  { value: 'ALL', label: 'Active + closed' },
+  { value: 'ACTIVE', label: 'Active only' },
+  { value: 'INACTIVE', label: 'Cancelled / expired' },
+]
+const SORT_OPTIONS: { value: SignalSort; label: string }[] = [
+  { value: 'rank', label: 'Best rank' },
+  { value: 'nearEntry', label: 'Closest to entry' },
+  { value: 'rr', label: 'Best risk:reward' },
+  { value: 'upside', label: 'Biggest upside %' },
+  { value: 'date', label: 'Newest first' },
+  { value: 'symbol', label: 'Symbol A–Z' },
+]
 
-function diffBg(diff: number | null): string {
-  if (diff === null) return ''
-  if (diff < 0) return 'bg-red-50 text-red-600'
-  if (diff < 5) return 'bg-amber-50 text-amber-700'
-  return 'bg-emerald-50 text-emerald-700'
-}
-
-function fmt(n: number) {
-  return n.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-}
-
-// ── Place Order Modal ─────────────────────────────────────────────────────────
-
-interface PlaceOrderModalProps {
-  signal: Signal
-  onClose: () => void
-  onSuccess: (msg: string) => void
-}
-
-function PlaceOrderModal({ signal, onClose, onSuccess }: PlaceOrderModalProps) {
-  const qc = useQueryClient()
-
-  const { data: preview, isLoading, isError } = useQuery<OrderPreview>({
-    queryKey: ['order-preview', signal.id],
-    queryFn: () => api.get(`/portfolio/signals/${signal.id}/order-preview`).then(r => r.data),
-    staleTime: 0,
-    retry: false,
-  })
-
-  const place = useMutation({
-    mutationFn: () => api.post(`/portfolio/signals/${signal.id}/place-order`),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['signals'] })
-      qc.invalidateQueries({ queryKey: ['signals-quotes'] })
-      qc.invalidateQueries({ queryKey: ['positions'] })
-      const qty = preview?.estimatedQty ?? '?'
-      const cost = preview?.estimatedCost != null ? `₹${fmt(preview.estimatedCost)}` : ''
-      onSuccess(`Order placed for ${signal.symbol} — ${qty} shares${cost ? ` · ${cost}` : ''}`)
-      onClose()
-    },
-  })
-
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
-         onClick={e => { if (e.target === e.currentTarget) onClose() }}>
-      <div className="w-full max-w-md rounded-2xl border border-gray-200 bg-white shadow-xl">
-
-        {/* Header */}
-        <div className="flex items-center justify-between border-b border-gray-100 px-6 py-4">
-          <div>
-            <p className="text-xs font-medium uppercase tracking-wide text-gray-400">Place Buy Order</p>
-            <h2 className="text-lg font-semibold text-gray-900">{signal.symbol}</h2>
-          </div>
-          <button onClick={onClose}
-            className="rounded-lg p-1.5 text-gray-400 hover:bg-gray-100 hover:text-gray-600">
-            <svg className="h-4 w-4" viewBox="0 0 20 20" fill="currentColor">
-              <path fillRule="evenodd" d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z" clipRule="evenodd" />
-            </svg>
-          </button>
-        </div>
-
-        {/* Signal summary */}
-        <div className="grid grid-cols-3 gap-px border-b border-gray-100 bg-gray-100">
-          {[
-            { label: 'Entry', value: `₹${fmt(signal.entryPrice)}` },
-            { label: 'Stop Loss', value: `₹${fmt(signal.stopLoss)}` },
-            { label: 'Target', value: `₹${fmt(signal.target)}` },
-          ].map(({ label, value }) => (
-            <div key={label} className="bg-white px-4 py-3">
-              <p className="text-xs text-gray-400">{label}</p>
-              <p className="mt-0.5 font-medium text-gray-800">{value}</p>
-            </div>
-          ))}
-        </div>
-
-        {/* Preview body */}
-        <div className="px-6 py-5">
-          {isLoading && (
-            <div className="flex items-center gap-2 text-sm text-gray-400">
-              <svg className="h-4 w-4 animate-spin" viewBox="0 0 24 24" fill="none">
-                <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-                <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z" />
-              </svg>
-              Fetching order preview…
-            </div>
-          )}
-
-          {isError && (
-            <p className="text-sm text-red-600">Could not load preview. Check your Zerodha connection.</p>
-          )}
-
-          {preview && (
-            <div className="space-y-4">
-              {/* Cannot place reason */}
-              {!preview.canPlace && preview.reason && (
-                <div className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3">
-                  <svg className="mt-0.5 h-4 w-4 flex-shrink-0 text-amber-500" viewBox="0 0 20 20" fill="currentColor">
-                    <path fillRule="evenodd" d="M8.257 3.099c.765-1.36 2.722-1.36 3.486 0l5.58 9.92c.75 1.334-.213 2.98-1.742 2.98H4.42c-1.53 0-2.493-1.646-1.743-2.98l5.58-9.92zM11 13a1 1 0 11-2 0 1 1 0 012 0zm-1-8a1 1 0 00-1 1v3a1 1 0 002 0V6a1 1 0 00-1-1z" clipRule="evenodd" />
-                  </svg>
-                  <p className="text-sm text-amber-700">{preview.reason}</p>
-                </div>
-              )}
-
-              {/* Warning: price above entry — order allowed but user is alerted */}
-              {preview.canPlace && preview.warning && (
-                <div className="flex items-start gap-2 rounded-lg border border-orange-200 bg-orange-50 px-4 py-3">
-                  <svg className="mt-0.5 h-4 w-4 flex-shrink-0 text-orange-500" viewBox="0 0 20 20" fill="currentColor">
-                    <path fillRule="evenodd" d="M8.257 3.099c.765-1.36 2.722-1.36 3.486 0l5.58 9.92c.75 1.334-.213 2.98-1.742 2.98H4.42c-1.53 0-2.493-1.646-1.743-2.98l5.58-9.92zM11 13a1 1 0 11-2 0 1 1 0 012 0zm-1-8a1 1 0 00-1 1v3a1 1 0 002 0V6a1 1 0 00-1-1z" clipRule="evenodd" />
-                  </svg>
-                  <p className="text-sm text-orange-700">{preview.warning}</p>
-                </div>
-              )}
-
-              {/* Order details */}
-              <div className="rounded-xl border border-gray-100 bg-gray-50">
-                <div className="divide-y divide-gray-100">
-                  <Row label="Order type" value="Limit buy" />
-                  <Row label="Estimated quantity"
-                    value={preview.canPlace ? `${preview.estimatedQty} shares` : '—'}
-                    highlight={preview.canPlace} />
-                  <Row label="Estimated cost"
-                    value={preview.canPlace ? `₹${fmt(preview.estimatedCost)}` : '—'}
-                    highlight={preview.canPlace} />
-                  {preview.canPlace && (() => {
-                    const atRisk = preview.estimatedQty * (preview.entryPrice - preview.stopLoss)
-                    const riskPct = preview.availableMargin != null && preview.availableMargin > 0
-                      ? (atRisk / preview.availableMargin) * 100
-                      : null
-                    return (
-                      <Row
-                        label="Max loss if SL hit"
-                        value={`₹${fmt(Math.max(0, atRisk))}`}
-                        danger
-                        sub={riskPct != null ? `(${riskPct.toFixed(1)}% of capital)` : undefined}
-                      />
-                    )
-                  })()}
-                  <Row label="R:R ratio" value={`${Number(signal.riskRewardRatio).toFixed(2)}x`} />
-                  {preview.availableMargin != null && (
-                    <Row label="Available margin" value={`₹${fmt(preview.availableMargin)}`} />
-                  )}
-                  {preview.availableSlots > 0 && (
-                    <Row label="Position slots free" value={String(preview.availableSlots)} />
-                  )}
-                </div>
-              </div>
-
-              {preview.canPlace && (
-                <p className="text-xs text-gray-400">
-                  A limit order at ₹{fmt(signal.entryPrice)} will be placed via Zerodha.
-                  A GTT target order is set automatically on fill.
-                </p>
-              )}
-            </div>
-          )}
-
-          {place.isError && (
-            <p className="mt-3 text-sm text-red-600">
-              {(place.error as any)?.response?.data?.error ?? 'Order placement failed'}
-            </p>
-          )}
-        </div>
-
-        {/* Footer */}
-        <div className="flex items-center justify-end gap-3 border-t border-gray-100 px-6 py-4">
-          <button onClick={onClose}
-            className="rounded-lg border border-gray-200 px-4 py-2 text-sm text-gray-600 hover:bg-gray-50">
-            Cancel
-          </button>
-          <button
-            onClick={() => place.mutate()}
-            disabled={!preview?.canPlace || place.isPending || isLoading}
-            className="rounded-lg bg-indigo-500 px-4 py-2 text-sm font-medium text-white
-                       hover:bg-indigo-600 disabled:cursor-not-allowed disabled:opacity-50">
-            {place.isPending
-              ? 'Placing…'
-              : preview?.canPlace
-                ? `Confirm — Buy ${preview.estimatedQty} shares`
-                : 'Cannot Place Order'}
-          </button>
-        </div>
-      </div>
-    </div>
-  )
-}
-
-// ── Record Manual Order Modal ─────────────────────────────────────────────────
-// Distinct from PlaceOrderModal: this NEVER places an order via Zerodha. It only
-// records a trade the user already executed themselves, directly in Kite.
-
-interface RecordManualOrderModalProps {
-  signal: Signal
-  onClose: () => void
-  onSuccess: (msg: string) => void
-}
-
-function RecordManualOrderModal({ signal, onClose, onSuccess }: RecordManualOrderModalProps) {
-  const qc = useQueryClient()
-  const [quantity, setQuantity] = useState('')
-  const [avgPrice, setAvgPrice] = useState(String(signal.entryPrice))
-
-  const record = useMutation({
-    mutationFn: () => api.post(`/portfolio/signals/${signal.id}/manual-order`, {
-      quantity: Number(quantity),
-      avgPrice: Number(avgPrice),
-    }),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['signals'] })
-      qc.invalidateQueries({ queryKey: ['signals-quotes'] })
-      qc.invalidateQueries({ queryKey: ['positions'] })
-      onSuccess(`Recorded manual trade — ${signal.symbol} · ${quantity} shares @ ₹${fmt(Number(avgPrice))}. Tracking started.`)
-      onClose()
-    },
-  })
-
-  const qtyValid = Number(quantity) > 0
-  const priceValid = Number(avgPrice) > 0
-
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
-         onClick={e => { if (e.target === e.currentTarget) onClose() }}>
-      <div className="w-full max-w-md rounded-2xl border border-amber-200 bg-white shadow-xl">
-
-        {/* Header */}
-        <div className="flex items-center justify-between border-b border-gray-100 px-6 py-4">
-          <div>
-            <p className="text-xs font-medium uppercase tracking-wide text-amber-600">Record Manual Order</p>
-            <h2 className="text-lg font-semibold text-gray-900">{signal.symbol}</h2>
-          </div>
-          <button onClick={onClose}
-            className="rounded-lg p-1.5 text-gray-400 hover:bg-gray-100 hover:text-gray-600">
-            <svg className="h-4 w-4" viewBox="0 0 20 20" fill="currentColor">
-              <path fillRule="evenodd" d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z" clipRule="evenodd" />
-            </svg>
-          </button>
-        </div>
-
-        <div className="px-6 py-5">
-          {/* Disclaimer — never let this look like "Place Order" */}
-          <div className="mb-4 flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3">
-            <svg className="mt-0.5 h-4 w-4 flex-shrink-0 text-amber-500" viewBox="0 0 20 20" fill="currentColor">
-              <path fillRule="evenodd" d="M8.257 3.099c.765-1.36 2.722-1.36 3.486 0l5.58 9.92c.75 1.334-.213 2.98-1.742 2.98H4.42c-1.53 0-2.493-1.646-1.743-2.98l5.58-9.92zM11 13a1 1 0 11-2 0 1 1 0 012 0zm-1-8a1 1 0 00-1 1v3a1 1 0 002 0V6a1 1 0 00-1-1z" clipRule="evenodd" />
-            </svg>
-            <p className="text-sm text-amber-800">
-              This does <strong>not</strong> place an order in Zerodha. Only use this after you've already
-              bought the shares yourself in Kite — it just starts tracking the position here
-              (target and stop-loss will still be managed automatically from here on).
-            </p>
-          </div>
-
-          <div className="space-y-4">
-            <div>
-              <label className="mb-1 block text-sm font-medium text-gray-700">Filled quantity</label>
-              <input type="number" min={1} step={1} value={quantity}
-                onChange={e => setQuantity(e.target.value)} placeholder="e.g. 4"
-                className="w-full rounded-md border border-gray-200 px-3 py-2 text-sm focus:border-amber-400 focus:outline-none focus:ring-1 focus:ring-amber-400" />
-            </div>
-            <div>
-              <label className="mb-1 block text-sm font-medium text-gray-700">Average fill price (₹)</label>
-              <input type="number" min={0} step={0.01} value={avgPrice}
-                onChange={e => setAvgPrice(e.target.value)}
-                className="w-full rounded-md border border-gray-200 px-3 py-2 text-sm focus:border-amber-400 focus:outline-none focus:ring-1 focus:ring-amber-400" />
-            </div>
-          </div>
-
-          {record.isError && (
-            <p className="mt-3 text-sm text-red-600">
-              {(record.error as any)?.response?.data?.error ?? 'Could not record manual order'}
-            </p>
-          )}
-        </div>
-
-        {/* Footer */}
-        <div className="flex items-center justify-end gap-3 border-t border-gray-100 px-6 py-4">
-          <button onClick={onClose}
-            className="rounded-lg border border-gray-200 px-4 py-2 text-sm text-gray-600 hover:bg-gray-50">
-            Cancel
-          </button>
-          <button
-            onClick={() => record.mutate()}
-            disabled={!qtyValid || !priceValid || record.isPending}
-            className="rounded-lg bg-amber-500 px-4 py-2 text-sm font-medium text-white
-                       hover:bg-amber-600 disabled:cursor-not-allowed disabled:opacity-50">
-            {record.isPending ? 'Recording…' : 'Record Trade'}
-          </button>
-        </div>
-      </div>
-    </div>
-  )
-}
-
-function Row({ label, value, highlight = false, danger = false, sub }: { label: string; value: string; highlight?: boolean; danger?: boolean; sub?: string }) {
-  return (
-    <div className="flex items-center justify-between px-4 py-2.5">
-      <span className="text-xs text-gray-500">{label}</span>
-      <div className="flex items-baseline gap-1.5">
-        <span className={`text-sm font-medium ${danger ? 'text-red-600' : highlight ? 'text-indigo-700' : 'text-gray-700'}`}>{value}</span>
-        {sub && <span className="text-xs text-red-400">{sub}</span>}
-      </div>
-    </div>
-  )
-}
-
-// ── Signals Page ──────────────────────────────────────────────────────────────
+const selectCls = 'rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-sm'
+const thCls = 'whitespace-nowrap px-3 py-2.5'
 
 export function SignalsPage() {
   const qc = useQueryClient()
@@ -339,13 +57,21 @@ export function SignalsPage() {
   const [formError, setFormError] = useState('')
   const [editState, setEditState] = useState<EditState | null>(null)
   const [editError, setEditError] = useState('')
-  const [syncResult, setSyncResult] = useState<{ added: number; modified: number; removed: number } | null>(null)
   const [tradeSignal, setTradeSignal] = useState<Signal | null>(null)
   const [manualSignal, setManualSignal] = useState<Signal | null>(null)
-  const [successMsg, setSuccessMsg] = useState('')
-  const [actionError, setActionError] = useState('')
+  const [openId, setOpenId] = useState<number | null>(null)
+  const [notice, setNotice] = useState<Notice | null>(null)
+  const [filters, setFilters] = useState<SignalFilters>(NO_FILTERS)
+  const [sort, setSort] = useState<SignalSort>('rank')
   const [columns, setColumnsState] = useState<SignalColumnKey[]>(() =>
     loadColumnOrder(SIGNAL_COLUMNS_STORAGE_KEY, DEFAULT_SIGNAL_COLUMNS, DEFAULT_SIGNAL_COLUMNS))
+
+  // Success messages clear themselves; errors stay until dismissed.
+  useEffect(() => {
+    if (notice?.kind !== 'ok') return
+    const timer = setTimeout(() => setNotice(null), NOTICE_TIMEOUT_MS)
+    return () => clearTimeout(timer)
+  }, [notice])
 
   const handleColumnsChange = (keys: string[]) => {
     const next = keys as SignalColumnKey[]
@@ -361,24 +87,32 @@ export function SignalsPage() {
   const { data: quotes = [] } = useQuery<SignalQuote[]>({
     queryKey: ['signals-quotes'],
     queryFn: () => api.get('/signals/quotes').then(r => r.data.data),
-    refetchInterval: 60_000,
+    refetchInterval: QUOTES_REFRESH_MS,
   })
 
-  // Track which signals already have open positions so we can hide the Trade button
+  // Signals that already have an open position get "Ordered" instead of Trade/Record Manual.
   const { data: positions = [] } = useQuery<Position[]>({
     queryKey: ['positions'],
     queryFn: () => api.get('/portfolio/positions').then(r => r.data),
     staleTime: 30_000,
   })
 
-  const occupiedSignalIds = new Set(
+  const occupiedSignalIds = useMemo(() => new Set(
     positions
       .filter(p => p.status === 'PENDING_ENTRY' || p.status === 'ACTIVE')
       .map(p => p.signalId)
-      .filter((id): id is number => id != null)
-  )
+      .filter((id): id is number => id != null),
+  ), [positions])
 
-  const quotesMap = new Map<number, SignalQuote>(quotes.map(q => [q.signalId, q]))
+  const quotesMap = useMemo(() => new Map<number, SignalQuote>(quotes.map(q => [q.signalId, q])), [quotes])
+  const rows = useMemo(() => filterAndSortSignals(signals, quotesMap, filters, sort), [signals, quotesMap, filters, sort])
+  const summary = summarize(signals, quotesMap, occupiedSignalIds)
+  const openSignal = openId == null ? null : signals.find(s => s.id === openId) ?? null
+
+  const refreshSignals = () => {
+    qc.invalidateQueries({ queryKey: ['signals'] })
+    qc.invalidateQueries({ queryKey: ['signals-quotes'] })
+  }
 
   const create = useMutation({
     mutationFn: (body: typeof EMPTY) => api.post('/signals', {
@@ -390,13 +124,12 @@ export function SignalsPage() {
       notes: body.notes || null,
     }),
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['signals'] })
-      qc.invalidateQueries({ queryKey: ['signals-quotes'] })
+      refreshSignals()
       setShowForm(false)
       setForm(EMPTY)
       setFormError('')
     },
-    onError: (e: any) => setFormError(e.response?.data?.error ?? 'Failed to create signal'),
+    onError: e => setFormError(apiError(e, 'Failed to create signal')),
   })
 
   const update = useMutation({
@@ -408,34 +141,33 @@ export function SignalsPage() {
       notes: state.notes || null,
     }),
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['signals'] })
-      qc.invalidateQueries({ queryKey: ['signals-quotes'] })
+      refreshSignals()
       setEditState(null)
       setEditError('')
     },
-    onError: (e: any) => setEditError(e.response?.data?.error ?? 'Update failed'),
+    onError: e => setEditError(apiError(e, 'Update failed')),
   })
 
   const cancelSignal = useMutation({
     mutationFn: (id: number) => api.delete(`/signals/${id}`),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['signals'] })
-      setActionError('')
+      setNotice(null)
     },
-    onError: (e: any) => setActionError(e.response?.data?.error ?? 'Failed to cancel signal'),
+    onError: e => setNotice({ kind: 'error', title: apiError(e, 'Failed to cancel signal') }),
   })
 
   const syncNow = useMutation({
     mutationFn: () => api.post('/signals/sync'),
-    onSuccess: (res) => {
-      qc.invalidateQueries({ queryKey: ['signals'] })
-      qc.invalidateQueries({ queryKey: ['signals-quotes'] })
+    onSuccess: res => {
+      refreshSignals()
       const d = res.data.data
-      setSyncResult({ added: d.signalsAdded, modified: d.signalsModified, removed: d.signalsRemoved })
-      setActionError('')
-      setTimeout(() => setSyncResult(null), 8000)
+      setNotice({
+        kind: 'ok',
+        title: `Sync complete — ${d.signalsAdded} added, ${d.signalsModified} modified, ${d.signalsRemoved} removed`,
+      })
     },
-    onError: (e: any) => setActionError(e.response?.data?.error ?? 'Sync failed'),
+    onError: e => setNotice({ kind: 'error', title: apiError(e, 'Sync failed') }),
   })
 
   const handleSubmit = (e: FormEvent) => {
@@ -445,6 +177,7 @@ export function SignalsPage() {
   }
 
   const startEdit = (sig: Signal) => {
+    setOpenId(null)
     setEditState({
       id: sig.id,
       entryPrice: String(sig.entryPrice),
@@ -456,136 +189,51 @@ export function SignalsPage() {
     setEditError('')
   }
 
-  const setEdit = (k: keyof EditState) => (e: React.ChangeEvent<HTMLInputElement>) =>
+  const setEdit = (k: keyof EditState) => (e: ChangeEvent<HTMLInputElement>) =>
     setEditState(prev => prev ? { ...prev, [k]: e.target.value } : prev)
 
-  const handleSuccess = (msg: string) => {
-    setSuccessMsg(msg)
-    setTimeout(() => setSuccessMsg(''), 8000)
-  }
-
-  const active  = signals.filter(s => s.status === 'ACTIVE')
-  const others  = signals.filter(s => s.status !== 'ACTIVE')
-
-  const inputCls = 'w-full rounded border border-gray-200 bg-white px-2 py-1 text-sm focus:border-indigo-400 focus:outline-none focus:ring-1 focus:ring-indigo-400'
-
-  interface CellCtx {
-    isEditing: boolean
-    editState: EditState | null
-    setEditState: Dispatch<SetStateAction<EditState | null>>
-    setEdit: (k: keyof EditState) => (e: ChangeEvent<HTMLInputElement>) => void
-    quote: SignalQuote | undefined
-  }
-
-  const columnCells: Record<SignalColumnKey, (sig: Signal, ctx: CellCtx) => ReactNode> = {
-    entry: (sig, ctx) => ctx.isEditing && ctx.editState
-      ? <input value={ctx.editState.entryPrice} onChange={ctx.setEdit('entryPrice')} className={inputCls} />
-      : Number(sig.entryPrice).toFixed(2),
-    stopLoss: (sig, ctx) => ctx.isEditing && ctx.editState
-      ? <input value={ctx.editState.stopLoss} onChange={ctx.setEdit('stopLoss')} className={inputCls} />
-      : Number(sig.stopLoss).toFixed(2),
-    slBasis: (sig, ctx) => ctx.isEditing && ctx.editState
-      ? (
-        <select value={ctx.editState.closingBasis}
-          onChange={e => ctx.setEditState(prev => prev ? { ...prev, closingBasis: e.target.value as StopLossBasis } : prev)}
-          className={inputCls}>
-          {BASIS_OPTIONS.map(b => <option key={b} value={b}>{b}</option>)}
-        </select>
-      )
-      : (
-        <span className="inline-flex items-center rounded px-1.5 py-0.5 text-xs font-medium bg-slate-100 text-slate-600">
-          {sig.closingBasis}
-        </span>
-      ),
-    target: (sig, ctx) => ctx.isEditing && ctx.editState
-      ? <input value={ctx.editState.target} onChange={ctx.setEdit('target')} className={inputCls} />
-      : Number(sig.target).toFixed(2),
-    riskReward: (sig, ctx) => ctx.isEditing
-      ? <span className="text-gray-400">—</span>
-      : `${Number(sig.riskRewardRatio).toFixed(2)}x`,
-    ltp: (sig, ctx) => {
-      if (ctx.isEditing) return <span className="text-gray-400">—</span>
-      return sig.status === 'ACTIVE' && ctx.quote?.ltp != null
-        ? <span className="font-medium text-gray-800">{Number(ctx.quote.ltp).toFixed(2)}</span>
-        : <span className="text-gray-300">—</span>
-    },
-    vsEntry: (sig, ctx) => {
-      if (ctx.isEditing) return <span className="text-gray-400">—</span>
-      return sig.status === 'ACTIVE' && ctx.quote?.diffFromEntryPct != null
-        ? (
-          <span className={`inline-flex items-center rounded px-1.5 py-0.5 text-xs font-medium ${diffBg(ctx.quote.diffFromEntryPct)}`}>
-            {ctx.quote.diffFromEntryPct > 0 ? '+' : ''}{Number(ctx.quote.diffFromEntryPct).toFixed(2)}%
-          </span>
-        )
-        : <span className="text-gray-300">—</span>
-    },
-    source: sig => <Badge label={SOURCE_BADGE[sig.source].label} variant={SOURCE_BADGE[sig.source].variant} />,
-    status: sig => <Badge label={statusLabel(sig.status)} variant={statusVariant(sig.status)} />,
-  }
+  const handleSuccess = (msg: string) => setNotice({ kind: 'ok', title: msg })
+  const setFilter = <K extends keyof SignalFilters>(key: K, value: SignalFilters[K]) =>
+    setFilters(prev => ({ ...prev, [key]: value }))
 
   return (
-    <div className="p-4 sm:p-8">
-      {/* Modal */}
+    <div className="px-4 py-6 sm:px-6 lg:px-8">
       {tradeSignal && (
-        <PlaceOrderModal
-          signal={tradeSignal}
-          onClose={() => setTradeSignal(null)}
-          onSuccess={handleSuccess}
-        />
+        <PlaceOrderModal signal={tradeSignal} onClose={() => setTradeSignal(null)} onSuccess={handleSuccess} />
       )}
       {manualSignal && (
-        <RecordManualOrderModal
-          signal={manualSignal}
-          onClose={() => setManualSignal(null)}
-          onSuccess={handleSuccess}
-        />
+        <RecordManualOrderModal signal={manualSignal} onClose={() => setManualSignal(null)} onSuccess={handleSuccess} />
       )}
 
-      <div className="mb-6 flex flex-wrap items-start justify-between gap-3">
+      <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-xl font-semibold text-gray-950">Signals</h1>
-          <p className="text-sm text-gray-500">Manage your trading signals</p>
+          <h1 className="text-xl font-semibold tracking-tight text-gray-950">Signals</h1>
+          <p className="mt-1 text-sm text-gray-500">
+            Breakout signals from the Google Sheet, Instagram and manual entry. Click a row for details.
+          </p>
         </div>
-        <div className="flex items-center gap-3">
-          <button onClick={() => syncNow.mutate()}
-            disabled={syncNow.isPending}
-            className="rounded-md border border-gray-200 bg-white px-4 py-2 text-sm font-medium text-gray-600
-                       hover:bg-gray-50 disabled:opacity-60">
+        <div className="flex gap-2">
+          <button onClick={() => syncNow.mutate()} disabled={syncNow.isPending}
+                  className="rounded-lg border border-gray-200 bg-white px-3.5 py-2 text-sm font-medium text-gray-700
+                             shadow-sm transition-colors hover:border-gray-300 hover:bg-gray-50 disabled:opacity-60">
             {syncNow.isPending ? 'Syncing…' : 'Sync Now'}
           </button>
           <button onClick={() => setShowForm(v => !v)}
-            className="rounded-md bg-indigo-500 px-4 py-2 text-sm font-medium text-white
-                       transition-colors hover:bg-indigo-600">
+                  className="rounded-lg bg-indigo-600 px-3.5 py-2 text-sm font-semibold text-white shadow-sm
+                             transition-colors hover:bg-indigo-500 active:translate-y-px">
             {showForm ? 'Cancel' : '+ Add Signal'}
           </button>
         </div>
-      </div>
+      </header>
 
-      {syncResult && (
-        <div className="mb-4 rounded-lg bg-emerald-50 px-4 py-2.5 text-sm text-emerald-700">
-          Sync complete — {syncResult.added} added, {syncResult.modified} modified, {syncResult.removed} removed
-        </div>
-      )}
+      {notice && <NoticeBanner notice={notice} onDismiss={() => setNotice(null)} />}
 
-      {actionError && (
-        <div className="mb-4 rounded-lg bg-red-50 px-4 py-2.5 text-sm text-red-600">
-          {actionError}
-        </div>
-      )}
-
-      {successMsg && (
-        <div className="mb-4 rounded-lg bg-emerald-50 px-4 py-2.5 text-sm text-emerald-700">
-          {successMsg}
-        </div>
-      )}
-
-      {/* Add form */}
       {showForm && (
-        <div className="mb-6 rounded-xl border border-indigo-100 bg-indigo-50/40 p-5">
+        <section aria-label="New signal" className="mt-4 rounded-xl border border-indigo-100 bg-indigo-50/40 p-5">
           <h2 className="mb-4 text-sm font-semibold text-gray-900">New Signal</h2>
           <form onSubmit={handleSubmit} className="grid grid-cols-2 gap-4 lg:grid-cols-6">
             {[
-              { name: 'symbol',     label: 'Symbol',     placeholder: 'RELIANCE' },
+              { name: 'symbol',     label: 'Symbol',      placeholder: 'RELIANCE' },
               { name: 'entryPrice', label: 'Entry Price', placeholder: '2400' },
               { name: 'stopLoss',   label: 'Stop Loss',   placeholder: '2300' },
               { name: 'target',     label: 'Target',      placeholder: '2600' },
@@ -598,178 +246,190 @@ export function SignalsPage() {
                   onChange={e => setForm(f => ({ ...f, [name]: e.target.value }))}
                   placeholder={placeholder}
                   required={name !== 'notes'}
-                  className="w-full rounded-md border border-gray-200 bg-white px-3 py-2 text-sm
-                             focus:border-indigo-400 focus:outline-none focus:ring-1 focus:ring-indigo-400" />
+                  className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm
+                             focus:border-indigo-400 focus:outline-none focus:ring-2 focus:ring-indigo-100" />
               </div>
             ))}
             <div>
               <label className="mb-1 block text-xs font-medium text-gray-600">SL Basis</label>
-              <select value={form.closingBasis}
+              <select value={form.closingBasis} required
                 onChange={e => setForm(f => ({ ...f, closingBasis: e.target.value as StopLossBasis }))}
-                required
-                className="w-full rounded-md border border-gray-200 bg-white px-3 py-2 text-sm
-                           focus:border-indigo-400 focus:outline-none focus:ring-1 focus:ring-indigo-400">
+                className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm
+                           focus:border-indigo-400 focus:outline-none focus:ring-2 focus:ring-indigo-100">
                 {BASIS_OPTIONS.map(b => <option key={b} value={b}>{b}</option>)}
               </select>
             </div>
             <div className="col-span-2 flex items-end gap-2 lg:col-span-6">
               {formError && <p className="text-xs text-red-600">{formError}</p>}
               <button type="submit" disabled={create.isPending}
-                className="rounded-md bg-indigo-500 px-4 py-2 text-sm font-medium text-white
-                           hover:bg-indigo-600 disabled:opacity-60">
+                className="rounded-lg bg-indigo-600 px-3.5 py-2 text-sm font-semibold text-white hover:bg-indigo-500 disabled:opacity-60">
                 {create.isPending ? 'Adding…' : 'Add Signal'}
               </button>
             </div>
           </form>
-        </div>
+        </section>
       )}
 
-      {/* Table */}
-      <div className="rounded-xl border border-gray-200 bg-white">
-        <div className="flex items-center justify-between border-b border-gray-200 px-5 py-4">
-          <h2 className="text-sm font-semibold text-gray-950">
-            Active Signals <span className="ml-1 text-gray-400 font-normal">({active.length})</span>
-          </h2>
-          <CustomizePanel
-            label="Customize columns"
-            options={SIGNAL_COLUMN_OPTIONS}
-            visibleKeys={columns}
-            onChange={handleColumnsChange}
-            defaultKeys={DEFAULT_SIGNAL_COLUMNS}
-            reorderOnly
-          />
+      <SummaryStrip items={[
+        { label: 'Active signals', value: String(summary.active) },
+        { label: 'Ordered', value: String(summary.ordered) },
+        { label: 'Median R:R', value: summary.medianRiskReward == null ? '–' : summary.medianRiskReward.toFixed(1) },
+        { label: 'Within ±5% of entry', value: String(summary.nearEntry) },
+      ]} />
+
+      <section aria-label="Filters" className="mt-4 flex flex-wrap items-center gap-2">
+        <input type="search" value={filters.query} onChange={e => setFilter('query', e.target.value)}
+               aria-label="Search" placeholder="Search symbol or note…"
+               className="w-64 rounded-lg border border-gray-200 px-3 py-1.5 text-sm focus:border-indigo-400 focus:outline-none focus:ring-2 focus:ring-indigo-100" />
+        <select aria-label="Status" value={filters.status} className={selectCls}
+                onChange={e => setFilter('status', e.target.value as StatusFilter)}>
+          {STATUS_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+        </select>
+        <select aria-label="Source" value={filters.source} className={selectCls}
+                onChange={e => setFilter('source', e.target.value as SignalSource | '')}>
+          {SOURCE_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+        </select>
+        <select aria-label="SL basis filter" value={filters.basis} className={selectCls}
+                onChange={e => setFilter('basis', e.target.value as StopLossBasis | '')}>
+          <option value="">All SL bases</option>
+          {BASIS_OPTIONS.map(b => <option key={b} value={b}>SL basis {b}</option>)}
+        </select>
+        <select aria-label="Sort" value={sort} className={selectCls}
+                onChange={e => setSort(e.target.value as SignalSort)}>
+          {SORT_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+        </select>
+        <div className="ml-auto">
+          <CustomizePanel label="Customize columns" options={SIGNAL_COLUMN_OPTIONS} visibleKeys={columns}
+                          onChange={handleColumnsChange} defaultKeys={DEFAULT_SIGNAL_COLUMNS} reorderOnly />
         </div>
+      </section>
 
-        {isLoading ? (
-          <div className="py-12 text-center text-sm text-gray-400">Loading…</div>
-        ) : signals.length === 0 ? (
-          <div className="py-12 text-center text-sm text-gray-400">No signals yet. Add one above.</div>
-        ) : (
-          <div className="max-h-[70vh] overflow-auto">
-          <table className="w-full text-sm">
-            <thead className="sticky top-0 z-10 bg-white">
-              <tr className="border-b border-gray-100 text-left">
-                <th className="px-5 py-3 text-xs font-medium text-gray-400 whitespace-nowrap">#</th>
-                <th className="px-5 py-3 text-xs font-medium text-gray-400 whitespace-nowrap">Symbol</th>
-                {columns.map(key => (
-                  <th key={key} className="px-5 py-3 text-xs font-medium text-gray-400 whitespace-nowrap">
-                    {SIGNAL_COLUMN_LABELS[key]}
-                  </th>
-                ))}
-                <th className="px-5 py-3 text-xs font-medium text-gray-400"></th>
-              </tr>
-            </thead>
-            <tbody>
-              {[...active, ...others].map(sig => {
-                const isEditing = editState?.id === sig.id
-                const q = quotesMap.get(sig.id)
-                const cellPadding = isEditing ? 'px-5 py-2' : 'px-5 py-3.5'
-                const cellCtx: CellCtx = { isEditing, editState, setEditState, setEdit, quote: q }
+      <div className="mt-4 max-h-[70vh] overflow-auto rounded-xl border border-gray-200 bg-white">
+        <table className="min-w-full text-sm">
+          <thead className="sticky top-0 z-10 border-b border-gray-200 bg-gray-50 text-left text-xs font-medium uppercase tracking-wide text-gray-500">
+            <tr>
+              <th className={thCls}>#</th>
+              <th className={thCls}>Symbol</th>
+              {columns.map(key => (
+                <th key={key} className={`${thCls} ${NUMERIC_COLUMNS.has(key) ? 'text-right' : ''}`}>
+                  {SIGNAL_COLUMN_LABELS[key]}
+                </th>
+              ))}
+              <th className={thCls}></th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-gray-100">
+            {rows.map(({ sig, quote, upside }) => {
+              const isEditing = editState?.id === sig.id
+              const hasPosition = occupiedSignalIds.has(sig.id)
+              const ctx: CellCtx = { isEditing, editState, setEditState, setEdit, quote, upside }
+              const cells = columns.map(key => (
+                <td key={key} className={`whitespace-nowrap px-3 ${isEditing ? 'py-2' : 'py-2.5'} ${NUMERIC_COLUMNS.has(key) ? 'text-right' : ''}`}>
+                  {SIGNAL_CELLS[key](sig, ctx)}
+                </td>
+              ))
 
-                if (isEditing && editState) {
-                  return (
-                    <tr key={sig.id} className="border-b border-indigo-50 bg-indigo-50/30">
-                      <td className={`${cellPadding} text-gray-400`}>—</td>
-                      <td className={`${cellPadding} font-medium text-gray-900`}>{sig.symbol}</td>
-                      {columns.map(key => (
-                        <td key={key} className={cellPadding}>{columnCells[key](sig, cellCtx)}</td>
-                      ))}
-                      <td className={cellPadding}>
-                        <div className="flex flex-col gap-1">
-                          <input value={editState.notes} onChange={setEdit('notes')} placeholder="Notes"
-                            className={inputCls} />
-                          {editError && <p className="text-xs text-red-600">{editError}</p>}
-                          <div className="flex gap-2">
-                            <button onClick={() => update.mutate(editState)}
-                              disabled={update.isPending}
-                              className="rounded border border-indigo-300 bg-indigo-500 px-3 py-1 text-xs text-white
-                                         hover:bg-indigo-600 disabled:opacity-60">
-                              {update.isPending ? 'Saving…' : 'Save'}
-                            </button>
-                            <button onClick={() => setEditState(null)}
-                              className="rounded border border-gray-200 px-3 py-1 text-xs text-gray-500 hover:bg-gray-50">
-                              Cancel
-                            </button>
-                          </div>
-                        </div>
-                      </td>
-                    </tr>
-                  )
-                }
-
-                const hasPosition = occupiedSignalIds.has(sig.id)
-
+              if (isEditing && editState) {
                 return (
-                  <tr key={sig.id} className="border-b border-gray-50 last:border-0 hover:bg-gray-50/50">
-                    {/* Rank */}
-                    <td className="px-5 py-3.5 text-xs font-medium text-gray-400">
-                      {sig.status === 'ACTIVE' && q?.rank != null
-                        ? <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-indigo-100 text-indigo-600 font-semibold">{q.rank}</span>
-                        : <span className="text-gray-300">—</span>}
-                    </td>
-                    {/* Symbol + date */}
-                    <td className="px-5 py-3.5">
-                      <span className="font-medium text-gray-900">{sig.symbol}</span>
-                      <span className="mt-0.5 block text-xs text-gray-400">
-                        {new Date(sig.addedAt).toLocaleDateString('en-IN')}
-                      </span>
-                    </td>
-                    {columns.map(key => (
-                      <td key={key} className="px-5 py-3.5 text-gray-600 whitespace-nowrap">{columnCells[key](sig, cellCtx)}</td>
-                    ))}
-                    <td className="px-5 py-3.5">
-                      <div className="flex gap-2">
-                        {/* Trade button — visible for ACTIVE signals without an existing position */}
-                        {sig.status === 'ACTIVE' && !hasPosition && (
-                          <button onClick={() => setTradeSignal(sig)}
-                            className="rounded-md border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-medium text-emerald-700
-                                       transition-colors hover:border-emerald-300 hover:bg-emerald-100">
-                            Trade
+                  <tr key={sig.id} className="bg-indigo-50/40">
+                    <td className="px-3 py-2 text-gray-300">—</td>
+                    <td className="px-3 py-2 font-semibold text-gray-900">{sig.symbol}</td>
+                    {cells}
+                    <td className="px-3 py-2">
+                      <div className="flex flex-col gap-1">
+                        <input value={editState.notes} onChange={setEdit('notes')} placeholder="Notes" className={inputCls} />
+                        {editError && <p className="text-xs text-red-600">{editError}</p>}
+                        <div className="flex gap-2">
+                          <button onClick={() => update.mutate(editState)} disabled={update.isPending}
+                                  className="rounded-md bg-indigo-600 px-3 py-1 text-xs font-medium text-white hover:bg-indigo-500 disabled:opacity-60">
+                            {update.isPending ? 'Saving…' : 'Save'}
                           </button>
-                        )}
-                        {/* Record Manual — for a trade already placed directly in Zerodha; visually
-                            distinct (outline, amber, clipboard icon) so it's never mistaken for Trade */}
-                        {sig.status === 'ACTIVE' && !hasPosition && (
-                          <button onClick={() => setManualSignal(sig)}
-                            title="Record a trade you already placed manually in Zerodha"
-                            className="inline-flex items-center gap-1 rounded-md border border-amber-200 bg-white px-3 py-1 text-xs font-medium text-amber-700
-                                       transition-colors hover:border-amber-300 hover:bg-amber-50">
-                            <svg className="h-3 w-3" viewBox="0 0 20 20" fill="currentColor">
-                              <path fillRule="evenodd" d="M6 3a1 1 0 00-1 1v1H4a2 2 0 00-2 2v9a2 2 0 002 2h12a2 2 0 002-2V7a2 2 0 00-2-2h-1V4a1 1 0 10-2 0v1H7V4a1 1 0 00-1-1zm7.707 6.293a1 1 0 00-1.414-1.414L9 11.172 7.707 9.879a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" />
-                            </svg>
-                            Record Manual
-                          </button>
-                        )}
-                        {/* Ordered badge — signal already has an open position */}
-                        {sig.status === 'ACTIVE' && hasPosition && (
-                          <span className="inline-flex items-center rounded-md border border-indigo-100 bg-indigo-50 px-3 py-1 text-xs font-medium text-indigo-600">
-                            Ordered
-                          </span>
-                        )}
-                        {sig.status === 'ACTIVE' && (
-                          <button onClick={() => startEdit(sig)}
-                            className="rounded-md border border-gray-200 px-3 py-1 text-xs text-gray-500
-                                       transition-colors hover:border-indigo-200 hover:bg-indigo-50 hover:text-indigo-600">
-                            Edit
-                          </button>
-                        )}
-                        {sig.status === 'ACTIVE' && (
-                          <button onClick={() => cancelSignal.mutate(sig.id)}
-                            className="rounded-md border border-gray-200 px-3 py-1 text-xs text-gray-500
-                                       transition-colors hover:border-red-200 hover:bg-red-50 hover:text-red-600">
+                          <button onClick={() => setEditState(null)}
+                                  className="rounded-md border border-gray-200 px-3 py-1 text-xs text-gray-500 hover:bg-gray-50">
                             Cancel
                           </button>
-                        )}
+                        </div>
                       </div>
                     </td>
                   </tr>
                 )
-              })}
-            </tbody>
-          </table>
-          </div>
+              }
+
+              const active = sig.status === 'ACTIVE'
+              return (
+                <tr key={sig.id} tabIndex={0} onClick={() => setOpenId(sig.id)}
+                    onKeyDown={e => { if (e.key === 'Enter' && e.target === e.currentTarget) setOpenId(sig.id) }}
+                    className={`cursor-pointer transition-colors hover:bg-indigo-50/40 focus:bg-indigo-50/60 focus:outline-none ${
+                      active ? '' : 'opacity-60'}`}>
+                  <td className="px-3 py-2.5">
+                    {active && quote?.rank != null
+                      ? <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-indigo-100 text-xs font-semibold text-indigo-600">{quote.rank}</span>
+                      : <span className="text-gray-300">—</span>}
+                  </td>
+                  <td className="px-3 py-2.5">
+                    <span className="font-semibold text-gray-900">{sig.symbol}</span>
+                    <span className="mt-0.5 block font-mono text-xs text-gray-400">
+                      {new Date(sig.addedAt).toLocaleDateString('en-IN')}
+                    </span>
+                  </td>
+                  {cells}
+                  <td className="px-3 py-2.5" onClick={e => e.stopPropagation()}>
+                    {active && (
+                      <div className="flex gap-1.5">
+                        {!hasPosition ? (
+                          <>
+                            <button onClick={() => setTradeSignal(sig)}
+                                    className="rounded-md border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-700 hover:border-emerald-300 hover:bg-emerald-100">
+                              Trade
+                            </button>
+                            <button onClick={() => setManualSignal(sig)}
+                                    title="Record a trade you already placed manually in Zerodha"
+                                    className="rounded-md border border-amber-200 bg-white px-2.5 py-1 text-xs font-medium text-amber-700 hover:border-amber-300 hover:bg-amber-50">
+                              Record Manual
+                            </button>
+                          </>
+                        ) : (
+                          <span className="rounded-md border border-indigo-100 bg-indigo-50 px-2.5 py-1 text-xs font-medium text-indigo-600">
+                            Ordered
+                          </span>
+                        )}
+                        <button onClick={() => startEdit(sig)}
+                                className="rounded-md border border-gray-200 px-2.5 py-1 text-xs text-gray-500 hover:border-indigo-200 hover:bg-indigo-50 hover:text-indigo-600">
+                          Edit
+                        </button>
+                        <button onClick={() => cancelSignal.mutate(sig.id)}
+                                className="rounded-md border border-gray-200 px-2.5 py-1 text-xs text-gray-500 hover:border-red-200 hover:bg-red-50 hover:text-red-600">
+                          Cancel
+                        </button>
+                      </div>
+                    )}
+                  </td>
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+        {isLoading && <p className="px-4 py-8 text-center text-sm text-gray-400">Loading…</p>}
+        {!isLoading && !signals.length && (
+          <p className="px-4 py-10 text-center text-sm text-gray-500">No signals yet. Add one above, or sync the sheet.</p>
+        )}
+        {!!signals.length && !rows.length && (
+          <p className="px-4 py-8 text-center text-sm text-gray-500">No signals match the filters.</p>
         )}
       </div>
+
+      {openSignal && (
+        <SignalDrawer
+          signal={openSignal}
+          quote={quotesMap.get(openSignal.id)}
+          hasPosition={occupiedSignalIds.has(openSignal.id)}
+          onClose={() => setOpenId(null)}
+          onTrade={() => { setOpenId(null); setTradeSignal(openSignal) }}
+          onRecordManual={() => { setOpenId(null); setManualSignal(openSignal) }}
+          onEdit={() => startEdit(openSignal)}
+          onCancel={() => { setOpenId(null); cancelSignal.mutate(openSignal.id) }}
+        />
+      )}
     </div>
   )
 }
