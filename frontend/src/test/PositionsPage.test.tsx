@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest'
-import { screen, waitFor } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { PositionsPage } from '../pages/PositionsPage'
 import { renderWithAuth, REGULAR_USER } from './helpers'
@@ -83,7 +83,7 @@ describe('PositionsPage', () => {
 
     await waitFor(() => expect(screen.getByText('RELIANCE')).toBeInTheDocument())
     const headers = Array.from(document.querySelectorAll('table thead th')).map(th => th.textContent)
-    expect(headers).toEqual(['Symbol', 'Qty', 'Avg Entry', 'LTP', 'Unrealised P&L', 'Stop Loss', 'Target', 'GTT', 'Status', ''])
+    expect(headers).toEqual(['Symbol', 'Qty', 'Avg Entry', 'LTP', 'Unrealised P&L', 'Stop Loss', 'Target', 'To Stop', 'Stop · Entry · Target', 'GTT', 'Status', ''])
   })
 
   it('reorders active-tab columns via the customize panel and persists the order', async () => {
@@ -111,7 +111,7 @@ describe('PositionsPage', () => {
 
     await waitFor(() => expect(screen.getByText('TCS')).toBeInTheDocument())
     const headers = Array.from(document.querySelectorAll('table thead th')).map(th => th.textContent)
-    expect(headers).toEqual(['Symbol', 'Qty', 'Entry Price', 'Stop Loss', 'Target', 'Status', ''])
+    expect(headers).toEqual(['Symbol', 'Qty', 'Entry Price', 'Stop Loss', 'Target', 'Stop · Entry · Target', 'Status', ''])
 
     await userEvent.click(screen.getByRole('button', { name: 'Customize columns' }))
     expect(screen.queryByRole('checkbox')).not.toBeInTheDocument()
@@ -139,6 +139,63 @@ describe('PositionsPage', () => {
 
     await waitFor(() => expect(screen.getByText('TCS')).toBeInTheDocument())
     const headers = Array.from(document.querySelectorAll('table thead th')).map(th => th.textContent)
-    expect(headers).toEqual(['Symbol', 'Qty', 'Entry Price', 'Stop Loss', 'Target', 'Status', ''])
+    expect(headers).toEqual(['Symbol', 'Qty', 'Entry Price', 'Stop Loss', 'Target', 'Stop · Entry · Target', 'Status', ''])
+  })
+
+  it('summarises active positions: invested, unrealised P&L and money at risk to the stops', async () => {
+    mockApiResponses()
+    renderPositions()
+
+    const strip = await screen.findByRole('region', { name: 'Summary' })
+    await waitFor(() => expect(strip).toHaveTextContent('Unrealised P&L+₹500.00'))
+    expect(strip).toHaveTextContent('Active positions1')
+    expect(strip).toHaveTextContent('1 pending entry')
+    expect(strip).toHaveTextContent('Invested₹25,000.00')
+    expect(strip).toHaveTextContent('Lost if all stops hit₹1,000.00')
+  })
+
+  it('filters rows by symbol search', async () => {
+    mockApiResponses({ positions: [ACTIVE_POSITION, { ...ACTIVE_POSITION, id: 3, symbol: 'INFY' }] })
+    renderPositions()
+    await screen.findByText('INFY')
+
+    await userEvent.type(screen.getByRole('searchbox', { name: 'Search' }), 'rel')
+    expect(screen.queryByText('INFY')).not.toBeInTheDocument()
+    expect(screen.getByText('RELIANCE')).toBeInTheDocument()
+  })
+
+  it('opens a details drawer on row click, with live P&L and the row actions', async () => {
+    mockApiResponses()
+    renderPositions()
+    await userEvent.click(await screen.findByText('RELIANCE'))
+
+    const drawer = screen.getByRole('dialog', { name: 'RELIANCE details' })
+    expect(drawer).toHaveTextContent('+₹500.00 (+2.0%)')
+    expect(drawer).toHaveTextContent('Lost if stop is hit₹1,000.00')
+    expect(within(drawer).getByRole('button', { name: 'Close' })).toBeInTheDocument()
+    expect(within(drawer).getByRole('button', { name: 'Adjust Qty' })).toBeInTheDocument()
+  })
+
+  it('does not open the drawer when a row action is clicked', async () => {
+    mockApiResponses()
+    renderPositions()
+    await screen.findByText('RELIANCE')
+
+    await userEvent.click(screen.getByRole('button', { name: 'Adjust Qty' }))
+    expect(screen.queryByRole('dialog', { name: 'RELIANCE details' })).not.toBeInTheDocument()
+    expect(screen.getByText('Adjust Quantity', { selector: 'p' })).toBeInTheDocument()
+  })
+
+  it('shows a dismissible error banner when cancelling a pending entry fails', async () => {
+    mockApiResponses()
+    ;(api.post as ReturnType<typeof vi.fn>).mockRejectedValue({ response: { data: { error: 'Order already filled' } } })
+    renderPositions()
+    await screen.findByText('RELIANCE')
+    await userEvent.click(screen.getByRole('button', { name: /^pending/i }))
+    await screen.findByText('TCS')
+
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Yes' }))
+    expect(await screen.findByRole('status')).toHaveTextContent('Order already filled')
   })
 })

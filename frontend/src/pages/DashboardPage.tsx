@@ -7,6 +7,12 @@ import type { LivePosition, Position, UserConfig } from '../lib/types'
 import { Badge, statusVariant, statusLabel } from '../components/Badge'
 import { CustomizePanel } from '../components/CustomizePanel'
 import { useAuth } from '../contexts/AuthContext'
+import { PageHeader } from '../components/ui/PageHeader'
+import { SummaryStrip } from '../components/ui/SummaryStrip'
+import { RiskLadder } from '../components/ui/RiskLadder'
+import { EMPTY, LEVEL_TONE, PAGE, TD, TH, THEAD } from '../components/ui/styles'
+import { fmtInr, fmtSignedInr, pnlTone, returnPct } from '../lib/money'
+import { fmtLevel, fmtSignedPct } from '../lib/levels'
 import {
   DEFAULT_POSITION_COLUMNS,
   DEFAULT_STAT_CARDS,
@@ -20,34 +26,9 @@ import {
   type StatCardKey,
 } from '../lib/dashboardPrefs'
 
-function StatCard({ label, value, sub, color = 'text-gray-950' }: {
-  label: string; value: string; sub?: string; color?: string
-}) {
-  return (
-    <div className="rounded-xl border border-gray-200 bg-white p-5">
-      <p className="text-sm text-gray-500">{label}</p>
-      <p className={`mt-1 text-2xl font-semibold ${color}`}>{value}</p>
-      {sub && <p className="mt-0.5 text-xs text-gray-400">{sub}</p>}
-    </div>
-  )
-}
-
-function pnlCls(v: number | null) {
-  if (v == null) return 'text-gray-400'
-  return v >= 0 ? 'text-emerald-600' : 'text-red-600'
-}
-function pnlStr(v: number | null, pct: number | null = null) {
-  if (v == null) return '—'
-  const base = (v >= 0 ? '+' : '') + '₹' + v.toFixed(2)
-  if (pct == null) return base
-  return `${base} (${pct >= 0 ? '+' : ''}${pct.toFixed(2)}%)`
-}
-
-function unrealisedPnlPct(pos: Position, livePos: LivePosition | undefined): number | null {
-  const costBasis = (pos.avgEntryPrice ?? 0) * pos.quantity
-  if (livePos?.unrealisedPnl == null || !costBasis) return null
-  return (livePos.unrealisedPnl / costBasis) * 100
-}
+/** Rows shown on the dashboard; the Positions page lists the rest. */
+const MAX_ROWS = 8
+const NUMERIC_COLUMNS = new Set<PositionColumnKey>(['qty', 'avgEntry', 'ltp', 'invested', 'unrealisedPnl', 'sl', 'target'])
 
 const STAT_CARD_OPTIONS = DEFAULT_STAT_CARDS.map(key => ({ key, label: STAT_CARD_LABELS[key] }))
 const POSITION_COLUMN_OPTIONS = DEFAULT_POSITION_COLUMNS.map(key => ({ key, label: POSITION_COLUMN_LABELS[key] }))
@@ -98,58 +79,65 @@ export function DashboardPage() {
 
   const totalUnrealised = live.reduce((sum, p) => sum + (p.unrealisedPnl ?? 0), 0)
 
-  const pnlColor = totalPnl >= 0 ? 'text-emerald-600' : 'text-red-600'
-  const pnlFormatted = (totalPnl >= 0 ? '+' : '') + '₹' + totalPnl.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-
-  const unrealisedColor = totalUnrealised >= 0 ? 'text-emerald-600' : 'text-red-600'
-  const unrealisedFormatted = (totalUnrealised >= 0 ? '+' : '') + '₹' + totalUnrealised.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-
-  const statCardContent: Record<StatCardKey, { value: string; sub?: string; color?: string }> = {
-    active: { value: String(active.length), sub: 'in market' },
-    pending: { value: String(pending.length), sub: 'awaiting fill' },
-    realisedPnl: { value: pnlFormatted, color: pnlColor, sub: `${closed.length} closed trades` },
-    winRate: { value: `${winRate}%`, sub: `${wins} of ${closed.length} trades` },
-    unrealisedPnl: { value: unrealisedFormatted, color: unrealisedColor, sub: `${live.length} live position${live.length === 1 ? '' : 's'}` },
+  const statCardContent: Record<StatCardKey, { value: string; hint?: string; tone?: string }> = {
+    active: { value: String(active.length), hint: 'in market' },
+    pending: { value: String(pending.length), hint: 'awaiting fill' },
+    realisedPnl: { value: fmtSignedInr(totalPnl), tone: pnlTone(totalPnl), hint: `${closed.length} closed trades` },
+    winRate: { value: `${winRate}%`, hint: `${wins} of ${closed.length} trades` },
+    unrealisedPnl: {
+      value: fmtSignedInr(totalUnrealised), tone: pnlTone(totalUnrealised),
+      hint: `${live.length} live position${live.length === 1 ? '' : 's'}`,
+    },
   }
 
+  const dash = <span className="text-gray-300">—</span>
+  const level = (v: number | null | undefined, tone: string) =>
+    v == null ? dash : <span className={`font-mono ${tone}`}>{fmtLevel(v)}</span>
+  const invested = (pos: Position) => pos.avgEntryPrice != null ? pos.avgEntryPrice * pos.quantity : null
+
   const positionColumnCells: Record<PositionColumnKey, (pos: Position, livePos: LivePosition | undefined) => ReactNode> = {
-    qty: pos => pos.quantity,
-    avgEntry: pos => pos.avgEntryPrice?.toFixed(2) ?? '—',
-    ltp: (_pos, livePos) => livePos?.ltp != null ? `₹${livePos.ltp.toFixed(2)}` : '—',
-    invested: pos => pos.avgEntryPrice != null ? `₹${(pos.avgEntryPrice * pos.quantity).toFixed(2)}` : '—',
-    unrealisedPnl: (pos, livePos) => (
-      <span className={pnlCls(livePos?.unrealisedPnl ?? null)}>
-        {pnlStr(livePos?.unrealisedPnl ?? null, unrealisedPnlPct(pos, livePos))}
-      </span>
-    ),
-    sl: pos => pos.signalStopLoss?.toFixed(2) ?? '—',
-    target: pos => pos.signalTarget?.toFixed(2) ?? '—',
+    qty: pos => <span className="font-mono">{pos.quantity}</span>,
+    avgEntry: pos => level(pos.avgEntryPrice, LEVEL_TONE.entry),
+    ltp: (_pos, livePos) => livePos?.ltp != null
+      ? <span className="font-mono font-medium text-gray-900">{fmtInr(livePos.ltp)}</span>
+      : dash,
+    invested: pos => <span className="font-mono">{fmtInr(invested(pos))}</span>,
+    unrealisedPnl: (pos, livePos) => {
+      const pnl = livePos?.unrealisedPnl ?? null
+      const pct = returnPct(pnl, invested(pos))
+      return (
+        <span className={`font-mono font-medium ${pnlTone(pnl)}`}>
+          {fmtSignedInr(pnl)}{pct != null && <span className="ml-1 text-xs opacity-80">({fmtSignedPct(pct)})</span>}
+        </span>
+      )
+    },
+    sl: pos => level(pos.breakevenSl ?? pos.signalStopLoss, pos.breakevenSl != null ? 'text-amber-600' : LEVEL_TONE.stop),
+    target: pos => level(pos.signalTarget, LEVEL_TONE.target),
     status: pos => <Badge label={statusLabel(pos.status)} variant={statusVariant(pos.status)} />,
   }
 
   return (
-    <div className="p-4 sm:p-8">
-      <div className="mb-6 flex items-start justify-between">
-        <div>
-          <h1 className="text-xl font-semibold text-gray-950">Dashboard</h1>
-          <p className="text-sm text-gray-500">Welcome back, {user?.name}</p>
-        </div>
-        <div className="flex items-center gap-2">
-          <span className="text-xs text-gray-500">Zerodha</span>
-          <Badge
-            label={config?.zerodhaConnected ? 'Connected' : 'Not connected'}
-            variant={config?.zerodhaConnected ? 'green' : 'gray'}
-          />
-          {!config?.zerodhaConnected && (
-            <a href="/api/zerodha/login" className="text-xs text-indigo-600 hover:text-indigo-700">
-              Reconnect →
-            </a>
-          )}
-        </div>
-      </div>
+    <div className={PAGE}>
+      <PageHeader
+        title="Dashboard"
+        subtitle={`Welcome back, ${user?.name ?? ''}`}
+        actions={
+          <>
+            <span className="text-xs text-gray-500">Zerodha</span>
+            <Badge
+              label={config?.zerodhaConnected ? 'Connected' : 'Not connected'}
+              variant={config?.zerodhaConnected ? 'green' : 'gray'}
+            />
+            {!config?.zerodhaConnected && (
+              <a href="/api/zerodha/login" className="text-xs font-medium text-indigo-600 hover:text-indigo-700">
+                Reconnect →
+              </a>
+            )}
+          </>
+        }
+      />
 
-      {/* Stats */}
-      <div className="mb-3 flex justify-end">
+      <div className="mt-4 flex justify-end">
         <CustomizePanel
           label="Customize stat cards"
           options={STAT_CARD_OPTIONS}
@@ -159,27 +147,17 @@ export function DashboardPage() {
         />
       </div>
       {visibleStatCards.length === 0 ? (
-        <div className="mb-8 rounded-xl border border-dashed border-gray-200 p-5 text-center text-sm text-gray-400">
+        <div className="mt-2 rounded-xl border border-dashed border-gray-200 p-5 text-center text-sm text-gray-400">
           No stat cards selected. Use Customize to show some.
         </div>
       ) : (
-        <div className="mb-8 grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-5">
-          {visibleStatCards.map(key => (
-            <StatCard key={key} label={STAT_CARD_LABELS[key]} {...statCardContent[key]} />
-          ))}
-        </div>
+        <SummaryStrip items={visibleStatCards.map(key => ({ label: STAT_CARD_LABELS[key], ...statCardContent[key] }))} />
       )}
 
-      {/* Active positions table */}
-      <div className="rounded-xl border border-gray-200 bg-white">
-        <div className="flex items-center justify-between border-b border-gray-200 px-5 py-4">
+      <section aria-label="Active positions" className="mt-8">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-sm font-semibold text-gray-950">Active Positions</h2>
           <div className="flex items-center gap-4">
-            {live.length > 0 && (
-              <span className={`text-xs font-medium ${totalUnrealised >= 0 ? 'text-emerald-600' : 'text-red-600'}`}>
-                Unrealised {totalUnrealised >= 0 ? '+' : ''}₹{totalUnrealised.toFixed(2)}
-              </span>
-            )}
             <CustomizePanel
               label="Customize columns"
               options={POSITION_COLUMN_OPTIONS}
@@ -187,35 +165,41 @@ export function DashboardPage() {
               onChange={handleColumnsChange}
               defaultKeys={DEFAULT_POSITION_COLUMNS}
             />
-            <Link to="/positions" className="text-xs text-indigo-600 hover:text-indigo-700">View all →</Link>
+            <Link to="/positions" className="text-xs font-medium text-indigo-600 hover:text-indigo-700">View all →</Link>
           </div>
         </div>
 
-        {active.length === 0 ? (
-          <div className="px-5 py-10 text-center text-sm text-gray-400">
-            No active positions. <Link to="/signals" className="text-indigo-600 hover:underline">Add a signal</Link> to get started.
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b border-gray-100 text-left">
-                  <th className="px-5 py-3 text-xs font-medium text-gray-400 whitespace-nowrap">Symbol</th>
+        <div className="mt-3 overflow-auto rounded-xl border border-gray-200 bg-white">
+          {active.length === 0 ? (
+            <p className={EMPTY}>
+              No active positions. <Link to="/signals" className="text-indigo-600 hover:underline">Add a signal</Link> to get started.
+            </p>
+          ) : (
+            <table className="min-w-full text-sm">
+              <thead className={THEAD}>
+                <tr>
+                  <th className={TH}>Symbol</th>
                   {visibleColumns.map(key => (
-                    <th key={key} className="px-5 py-3 text-xs font-medium text-gray-400 whitespace-nowrap">
+                    <th key={key} className={`${TH} ${NUMERIC_COLUMNS.has(key) ? 'text-right' : ''}`}>
                       {POSITION_COLUMN_LABELS[key]}
                     </th>
                   ))}
                 </tr>
               </thead>
-              <tbody>
-                {active.slice(0, 8).map(pos => {
+              <tbody className="divide-y divide-gray-100">
+                {active.slice(0, MAX_ROWS).map(pos => {
                   const livePos = liveMap.get(pos.id)
                   return (
-                    <tr key={pos.id} className="border-b border-gray-50 last:border-0 hover:bg-gray-50/50">
-                      <td className="px-5 py-3 font-medium text-gray-900 whitespace-nowrap">{pos.symbol}</td>
+                    <tr key={pos.id} className="hover:bg-gray-50/60">
+                      <td className={TD}>
+                        <span className="font-semibold text-gray-900">{pos.symbol}</span>
+                        <div className="mt-1">
+                          <RiskLadder stop={pos.breakevenSl ?? pos.signalStopLoss} entry={pos.avgEntryPrice}
+                                      target={pos.signalTarget} mark={livePos?.ltp ?? null} />
+                        </div>
+                      </td>
                       {visibleColumns.map(key => (
-                        <td key={key} className="px-5 py-3 text-gray-600 whitespace-nowrap">
+                        <td key={key} className={`${TD} ${NUMERIC_COLUMNS.has(key) ? 'text-right' : ''}`}>
                           {positionColumnCells[key](pos, livePos)}
                         </td>
                       ))}
@@ -224,9 +208,15 @@ export function DashboardPage() {
                 })}
               </tbody>
             </table>
-          </div>
+          )}
+        </div>
+        {active.length > MAX_ROWS && (
+          <p className="mt-2 text-xs text-gray-400">
+            Showing {MAX_ROWS} of {active.length}.{' '}
+            <Link to="/positions" className="text-indigo-600 hover:underline">See all positions</Link>
+          </p>
         )}
-      </div>
+      </section>
     </div>
   )
 }

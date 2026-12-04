@@ -25,7 +25,7 @@ export function SideDrawer({ title, subtitle, onClose, children }: SideDrawerPro
             <h2 className="text-2xl font-semibold tracking-tight text-gray-950">{title}</h2>
             {subtitle && <p className="mt-1 font-mono text-xs text-gray-400">{subtitle}</p>}
           </div>
-          <button onClick={onClose} aria-label="Close"
+          <button onClick={onClose} aria-label="Close details"
                   className="rounded-lg p-1.5 text-gray-400 hover:bg-gray-100 hover:text-gray-600">✕</button>
         </div>
         {children}

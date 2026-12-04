@@ -1,8 +1,8 @@
 export type PositionActiveColumnKey =
-  | 'qty' | 'avgEntry' | 'ltp' | 'unrealisedPnl' | 'stopLoss' | 'target' | 'gtt' | 'status'
+  | 'qty' | 'avgEntry' | 'ltp' | 'unrealisedPnl' | 'stopLoss' | 'target' | 'toStop' | 'ladder' | 'gtt' | 'status'
 
 export type PositionPendingColumnKey =
-  | 'qty' | 'entryPrice' | 'stopLoss' | 'target' | 'status'
+  | 'qty' | 'entryPrice' | 'stopLoss' | 'target' | 'ladder' | 'status'
 
 export const POSITION_ACTIVE_COLUMN_LABELS: Record<PositionActiveColumnKey, string> = {
   qty: 'Qty',
@@ -11,6 +11,8 @@ export const POSITION_ACTIVE_COLUMN_LABELS: Record<PositionActiveColumnKey, stri
   unrealisedPnl: 'Unrealised P&L',
   stopLoss: 'Stop Loss',
   target: 'Target',
+  toStop: 'To Stop',
+  ladder: 'Stop · Entry · Target',
   gtt: 'GTT',
   status: 'Status',
 }
@@ -20,14 +22,15 @@ export const POSITION_PENDING_COLUMN_LABELS: Record<PositionPendingColumnKey, st
   entryPrice: 'Entry Price',
   stopLoss: 'Stop Loss',
   target: 'Target',
+  ladder: 'Stop · Entry · Target',
   status: 'Status',
 }
 
 export const DEFAULT_POSITION_ACTIVE_COLUMNS: PositionActiveColumnKey[] =
-  ['qty', 'avgEntry', 'ltp', 'unrealisedPnl', 'stopLoss', 'target', 'gtt', 'status']
+  ['qty', 'avgEntry', 'ltp', 'unrealisedPnl', 'stopLoss', 'target', 'toStop', 'ladder', 'gtt', 'status']
 
 export const DEFAULT_POSITION_PENDING_COLUMNS: PositionPendingColumnKey[] =
-  ['qty', 'entryPrice', 'stopLoss', 'target', 'status']
+  ['qty', 'entryPrice', 'stopLoss', 'target', 'ladder', 'status']
 
 export const POSITION_ACTIVE_COLUMNS_STORAGE_KEY = 'zbs.positions.columns.active'
 export const POSITION_PENDING_COLUMNS_STORAGE_KEY = 'zbs.positions.columns.pending'
