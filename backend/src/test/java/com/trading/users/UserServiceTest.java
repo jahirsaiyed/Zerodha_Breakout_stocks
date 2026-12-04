@@ -104,7 +104,7 @@ class UserServiceTest {
         UpdateConfigRequest req = new UpdateConfigRequest(
                 null, null, null, null, null, null,
                 null, null, null, null,
-                false, BigDecimal.valueOf(30), null, null);
+                false, BigDecimal.valueOf(30), null, null, null);
 
         UserConfigResponse response = userService.updateConfig("alice@test.com", req);
 
@@ -122,7 +122,7 @@ class UserServiceTest {
         UpdateConfigRequest req = new UpdateConfigRequest(
                 null, null, null, null, null, null,
                 null, null, null, null,
-                null, null, null, null);
+                null, null, null, null, null);
 
         UserConfigResponse response = userService.updateConfig("alice@test.com", req);
 
@@ -136,5 +136,25 @@ class UserServiceTest {
 
         assertThat(cfg.getAutoTradeInstagram()).isTrue();
         assertThat(cfg.getNearStopAlertsEnabled()).isTrue();
+    }
+
+    @Test
+    void newConfig_doesNotAutoAddInstagramSignalsUntilSwitchedOn() {
+        assertThat(UserConfig.builder().build().getAutoAddInstagramSignals()).isFalse();
+    }
+
+    @Test
+    void updateConfig_switchesOnAutoAddInstagramSignals() {
+        User user = User.builder().id(1L).email("alice@test.com").build();
+        UserConfig cfg = UserConfig.builder().user(user).build();
+        when(userConfigRepository.findByUser_Email("alice@test.com")).thenReturn(Optional.of(cfg));
+        when(userConfigRepository.save(any(UserConfig.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        UpdateConfigRequest req = new UpdateConfigRequest(
+                null, null, null, null, null, null,
+                null, null, null, null,
+                null, null, null, null, true);
+
+        assertThat(userService.updateConfig("alice@test.com", req).autoAddInstagramSignals()).isTrue();
     }
 }

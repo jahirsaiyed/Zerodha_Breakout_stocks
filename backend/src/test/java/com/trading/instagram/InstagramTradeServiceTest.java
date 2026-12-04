@@ -25,6 +25,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.SimpleTransactionStatus;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -262,5 +263,57 @@ class InstagramTradeServiceTest {
 
         assertThat(item.added()).isFalse();
         assertThat(item.error()).isEqualTo("Instagram trade not found");
+    }
+
+    // --- nightly auto-add ---
+
+    private InstagramTrade dated(long id, String symbol, String chartDate, String postDateUtc) {
+        InstagramTrade t = stored(id, symbol);
+        t.setChartDate(chartDate);
+        t.setPostDateUtc(postDateUtc);
+        return t;
+    }
+
+    @Test
+    @DisplayName("addRecentToSignals adds setups from the last 7 days, newest per symbol, skipping active symbols")
+    void addRecentToSignals_filtersAndDedupes() {
+        InstagramTrade recent = dated(1L, "FORTIS", "2026-12-08", null);
+        InstagramTrade olderSameSymbol = dated(2L, "FORTIS", "2026-12-04", null);
+        InstagramTrade tooOld = dated(3L, "TCS", "2026-12-02", null);
+        InstagramTrade undated = dated(4L, "INFY", null, null);
+        InstagramTrade byPostDate = dated(5L, "HAL", "not a date", "2026-12-03T04:00:00+00:00");
+        InstagramTrade alreadyActive = dated(6L, "BEL", "2026-12-09", null);
+        when(tradeRepository.findBySignalIsNull())
+                .thenReturn(List.of(olderSameSymbol, recent, tooOld, undated, byPostDate, alreadyActive));
+        when(signalRepository.findByStatus(SignalStatus.ACTIVE))
+                .thenReturn(List.of(Signal.builder().id(9L).symbol("bel").status(SignalStatus.ACTIVE).build()));
+        when(tradeRepository.findById(1L)).thenReturn(Optional.of(recent));
+        when(tradeRepository.findById(5L)).thenReturn(Optional.of(byPostDate));
+        when(signalService.createFromSource(any(), any(), any())).thenReturn(signalResponse(20L));
+
+        AddToSignalsResult result = service.addRecentToSignals(LocalDate.of(2026, 12, 10));
+
+        assertThat(result.results()).extracting(AddToSignalsResult.Item::instagramTradeId).containsExactly(1L, 5L);
+        assertThat(result.results()).allMatch(AddToSignalsResult.Item::added);
+    }
+
+    @Test
+    @DisplayName("addRecentToSignals does nothing when there are no new setups")
+    void addRecentToSignals_nothingNew() {
+        when(tradeRepository.findBySignalIsNull()).thenReturn(List.of());
+        when(signalRepository.findByStatus(SignalStatus.ACTIVE)).thenReturn(List.of());
+
+        assertThat(service.addRecentToSignals(LocalDate.of(2026, 12, 10)).results()).isEmpty();
+        verifyNoInteractions(signalService);
+    }
+
+    @Test
+    @DisplayName("setupDate prefers the chart date and falls back to the post date")
+    void setupDate_fallbacks() {
+        assertThat(InstagramTradeService.setupDate(dated(1L, "A", "2026-12-01", "2026-11-30T10:00:00Z")))
+                .isEqualTo(LocalDate.of(2026, 12, 1));
+        assertThat(InstagramTradeService.setupDate(dated(1L, "A", null, "2026-11-30T10:00:00Z")))
+                .isEqualTo(LocalDate.of(2026, 11, 30));
+        assertThat(InstagramTradeService.setupDate(dated(1L, "A", "bad", "short"))).isNull();
     }
 }

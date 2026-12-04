@@ -20,5 +20,6 @@ public record UserConfigResponse(
     Boolean partialProfitBookingEnabled,
     BigDecimal partialProfitBookingPercent,
     Boolean autoTradeInstagram,
-    Boolean nearStopAlertsEnabled
+    Boolean nearStopAlertsEnabled,
+    Boolean autoAddInstagramSignals
 ) {}

@@ -71,4 +71,20 @@ class InstagramTradeRepositoryTest {
 
         assertThat(tradeRepository.findDistinctSymbols()).containsExactly("FORTIS", "TCS");
     }
+
+    @Test
+    void findBySignalIsNull_returnsOnlySetupsNeverAdded() {
+        Signal signal = signalRepository.save(Signal.builder()
+                .symbol("FORTIS").entryPrice(new BigDecimal("839")).stopLoss(new BigDecimal("801"))
+                .target(new BigDecimal("978.5")).riskRewardRatio(new BigDecimal("3.6447"))
+                .source(SignalSource.INSTAGRAM).status(SignalStatus.CANCELLED).closingBasis(StopLossBasis.DAILY)
+                .build());
+        InstagramTrade added = trade("ADDED", null);
+        added.setSignal(signal);
+        tradeRepository.save(added);
+        tradeRepository.save(trade("FRESH", null));
+
+        assertThat(tradeRepository.findBySignalIsNull()).extracting(InstagramTrade::getPostShortcode)
+                .containsExactly("FRESH");
+    }
 }

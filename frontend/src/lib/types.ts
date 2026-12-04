@@ -65,6 +65,7 @@ export interface UserConfig {
   partialProfitBookingEnabled: boolean
   partialProfitBookingPercent: number
   autoTradeInstagram: boolean
+  autoAddInstagramSignals: boolean
   nearStopAlertsEnabled: boolean
 }
 
