@@ -4,7 +4,9 @@ import com.trading.instagram.dto.AddToSignalsResult;
 import com.trading.instagram.dto.ImportResult;
 import com.trading.instagram.dto.InstagramExportFile;
 import com.trading.instagram.dto.InstagramExportTrade;
+import com.trading.instagram.dto.InstagramQuote;
 import com.trading.instagram.dto.InstagramTradeResponse;
+import com.trading.market.GoogleFinancePriceService;
 import com.trading.signals.SignalRepository;
 import com.trading.signals.SignalService;
 import com.trading.signals.SignalSource;
@@ -37,19 +39,33 @@ public class InstagramTradeService {
     private final InstagramTradeRepository tradeRepository;
     private final SignalRepository signalRepository;
     private final SignalService signalService;
+    private final GoogleFinancePriceService priceService;
     private final TransactionTemplate tx;
 
     public InstagramTradeService(InstagramTradeRepository tradeRepository, SignalRepository signalRepository,
-                                 SignalService signalService, PlatformTransactionManager txManager) {
+                                 SignalService signalService, GoogleFinancePriceService priceService,
+                                 PlatformTransactionManager txManager) {
         this.tradeRepository = tradeRepository;
         this.signalRepository = signalRepository;
         this.signalService = signalService;
+        this.priceService = priceService;
         this.tx = new TransactionTemplate(txManager);
     }
 
     @Transactional(readOnly = true)
     public List<InstagramTradeResponse> list() {
         return tradeRepository.findAllWithSignal().stream().map(InstagramTradeResponse::from).toList();
+    }
+
+    /**
+     * Current price of every symbol on the tab, fetched in parallel from Google Finance.
+     * Symbols whose price could not be fetched are left out.
+     */
+    public List<InstagramQuote> quotes() {
+        List<String> symbols = tradeRepository.findDistinctSymbols();
+        return priceService.getPrices(symbols).entrySet().stream()
+                .map(e -> new InstagramQuote(e.getKey(), e.getValue()))
+                .toList();
     }
 
     /** Upserts every setup in the file, keyed by post shortcode + image index + symbol. Never deletes. */

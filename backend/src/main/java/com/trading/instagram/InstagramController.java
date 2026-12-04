@@ -5,6 +5,7 @@ import com.trading.instagram.dto.AddToSignalsRequest;
 import com.trading.instagram.dto.AddToSignalsResult;
 import com.trading.instagram.dto.ImportResult;
 import com.trading.instagram.dto.InstagramExportFile;
+import com.trading.instagram.dto.InstagramQuote;
 import com.trading.instagram.dto.InstagramTradeResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -24,6 +25,11 @@ public class InstagramController {
     @GetMapping("/trades")
     public ResponseEntity<ApiResponse<List<InstagramTradeResponse>>> list() {
         return ResponseEntity.ok(ApiResponse.success(instagramTradeService.list()));
+    }
+
+    @GetMapping("/quotes")
+    public ResponseEntity<ApiResponse<List<InstagramQuote>>> quotes() {
+        return ResponseEntity.ok(ApiResponse.success(instagramTradeService.quotes()));
     }
 
     @PostMapping("/import")

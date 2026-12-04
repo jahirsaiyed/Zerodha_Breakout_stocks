@@ -92,6 +92,20 @@ export function parseExportFile(text: string): unknown {
   return data
 }
 
+/** % the current price is above (+) or below (-) the entry level. */
+export function diffFromEntryPct(ltp: number | null | undefined, entry: number | null): number | null {
+  if (ltp == null || entry == null || entry <= 0) return null
+  return ((ltp - entry) / entry) * 100
+}
+
+/** Same colours as the Signals page's "vs Entry": below entry red, within 5% amber, beyond green. */
+export function diffTone(diff: number | null): string {
+  if (diff === null) return 'text-gray-400'
+  if (diff < 0) return 'bg-red-50 text-red-600'
+  if (diff < 5) return 'bg-amber-50 text-amber-700'
+  return 'bg-emerald-50 text-emerald-700'
+}
+
 export function fmtLevel(n: number | null): string {
   return n == null ? '–' : n.toLocaleString('en-IN', { maximumFractionDigits: 2 })
 }

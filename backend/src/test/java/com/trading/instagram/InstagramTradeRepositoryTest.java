@@ -60,4 +60,15 @@ class InstagramTradeRepositoryTest {
         assertThat(all.get(1).getSignal().getStatus()).isEqualTo(SignalStatus.ACTIVE);
         assertThat(all.get(0).getSignal()).isNull();
     }
+
+    @Test
+    void findDistinctSymbols_listsEachSymbolOnce() {
+        tradeRepository.save(trade("A", null));
+        tradeRepository.save(trade("B", null));
+        InstagramTrade tcs = trade("C", null);
+        tcs.setSymbol("TCS");
+        tradeRepository.save(tcs);
+
+        assertThat(tradeRepository.findDistinctSymbols()).containsExactly("FORTIS", "TCS");
+    }
 }

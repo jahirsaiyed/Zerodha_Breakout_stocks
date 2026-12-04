@@ -146,6 +146,7 @@ Key endpoint groups:
 | `GET /api/signals` | List / manage trading signals |
 | `POST /api/signals/sync` | Trigger Google Sheets sync |
 | `GET /api/instagram/trades` | Imported Instagram setups, with their linked signal |
+| `GET /api/instagram/quotes` | Current price (Google Finance) of each symbol on the Instagram tab |
 | `POST /api/instagram/import` | Import a Breakout Desk export file (upserts; never deletes) |
 | `POST /api/instagram/trades/add-to-signals` | Create signals from selected setups (per-row results) |
 | `GET /api/portfolio/positions` | Positions (all or by status) |
@@ -189,10 +190,10 @@ system level.
 ## Running Tests
 
 ```bash
-# Backend (347 tests)
+# Backend (351 tests)
 cd backend && ./mvnw test
 
-# Frontend (62 tests)
+# Frontend (67 tests)
 cd frontend && npm test
 
 # Frontend with coverage

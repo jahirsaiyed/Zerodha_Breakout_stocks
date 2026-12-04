@@ -2,6 +2,7 @@ package com.trading.instagram;
 
 import com.trading.instagram.dto.AddToSignalsResult;
 import com.trading.instagram.dto.ImportResult;
+import com.trading.instagram.dto.InstagramQuote;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -13,6 +14,7 @@ import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 
+import java.math.BigDecimal;
 import java.util.List;
 
 import static org.mockito.ArgumentMatchers.any;
@@ -51,6 +53,17 @@ class InstagramControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true))
                 .andExpect(jsonPath("$.data").isArray());
+    }
+
+    @Test
+    @WithMockUser
+    @DisplayName("GET /api/instagram/quotes returns symbol prices")
+    void quotes_returns200() throws Exception {
+        when(service.quotes()).thenReturn(List.of(new InstagramQuote("FORTIS", new BigDecimal("851.40"))));
+        mockMvc.perform(get("/api/instagram/quotes"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[0].symbol").value("FORTIS"))
+                .andExpect(jsonPath("$.data[0].ltp").value(851.40));
     }
 
     @Test

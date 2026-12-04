@@ -4,6 +4,8 @@ import com.trading.instagram.dto.AddToSignalsResult;
 import com.trading.instagram.dto.ImportResult;
 import com.trading.instagram.dto.InstagramExportFile;
 import com.trading.instagram.dto.InstagramExportTrade;
+import com.trading.instagram.dto.InstagramQuote;
+import com.trading.market.GoogleFinancePriceService;
 import com.trading.signals.Signal;
 import com.trading.signals.SignalRepository;
 import com.trading.signals.SignalService;
@@ -25,7 +27,9 @@ import org.springframework.transaction.support.SimpleTransactionStatus;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -41,6 +45,7 @@ class InstagramTradeServiceTest {
     @Mock InstagramTradeRepository tradeRepository;
     @Mock SignalRepository signalRepository;
     @Mock SignalService signalService;
+    @Mock GoogleFinancePriceService priceService;
     @Mock PlatformTransactionManager txManager;
 
     private InstagramTradeService service;
@@ -48,7 +53,7 @@ class InstagramTradeServiceTest {
     @BeforeEach
     void setUp() {
         lenient().when(txManager.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
-        service = new InstagramTradeService(tradeRepository, signalRepository, signalService, txManager);
+        service = new InstagramTradeService(tradeRepository, signalRepository, signalService, priceService, txManager);
     }
 
     private static InstagramExportTrade row(String symbol, String shortcode, int idx, String entry) {
@@ -60,6 +65,28 @@ class InstagramTradeServiceTest {
 
     private static InstagramExportFile file(InstagramExportTrade... rows) {
         return new InstagramExportFile(InstagramExportFile.FORMAT, 1, "2026-12-04T10:00:00", List.of(rows));
+    }
+
+    // --- quotes ---
+
+    @Test
+    @DisplayName("quotes fetches each distinct symbol once and leaves out symbols without a price")
+    void quotes_returnsFetchedPrices() {
+        when(tradeRepository.findDistinctSymbols()).thenReturn(List.of("FORTIS", "NOTREAL"));
+        Map<String, BigDecimal> prices = new LinkedHashMap<>();
+        prices.put("FORTIS", new BigDecimal("851.40"));
+        when(priceService.getPrices(List.of("FORTIS", "NOTREAL"))).thenReturn(prices);
+
+        assertThat(service.quotes()).containsExactly(new InstagramQuote("FORTIS", new BigDecimal("851.40")));
+    }
+
+    @Test
+    @DisplayName("quotes is empty when there are no setups")
+    void quotes_noSetups() {
+        when(tradeRepository.findDistinctSymbols()).thenReturn(List.of());
+        when(priceService.getPrices(List.of())).thenReturn(Map.of());
+
+        assertThat(service.quotes()).isEmpty();
     }
 
     // --- import ---

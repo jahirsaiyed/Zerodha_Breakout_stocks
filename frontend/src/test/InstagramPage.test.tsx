@@ -17,9 +17,10 @@ const READY = igTrade({ id: 1, symbol: 'FORTIS' })
 const IN_SIGNALS = igTrade({ id: 2, symbol: 'TCS', signalId: 9, signalStatus: 'ACTIVE' })
 const NO_TARGET = igTrade({ id: 3, symbol: 'INFY', targets: [] })
 
-function mockTrades(trades = [READY, IN_SIGNALS, NO_TARGET]) {
+function mockTrades(trades = [READY, IN_SIGNALS, NO_TARGET], quotes = [{ symbol: 'FORTIS', ltp: 104 }]) {
   mockGet().mockImplementation((url: string) => {
     if (url === '/instagram/trades') return Promise.resolve({ data: { data: trades } })
+    if (url === '/instagram/quotes') return Promise.resolve({ data: { data: quotes } })
     return Promise.reject(new Error(`Unexpected GET ${url}`))
   })
 }
@@ -43,6 +44,25 @@ describe('InstagramPage', () => {
     expect(within(fortis).getByText('3.0')).toBeInTheDocument()
     expect(within(rowFor('TCS')).getByText('In signals')).toBeInTheDocument()
     expect(screen.getByText('Setups').nextSibling).toHaveTextContent('3')
+  })
+
+  it('shows the current price and its distance from entry, or a dash when unavailable', async () => {
+    mockTrades()
+    renderWithAuth(<InstagramPage />, { user: REGULAR_USER })
+
+    await screen.findByText('FORTIS')
+    expect(await within(rowFor('FORTIS')).findByText('104')).toBeInTheDocument()
+    expect(within(rowFor('FORTIS')).getByText('+4.0%')).toBeInTheDocument()
+    expect(within(rowFor('TCS')).getAllByText('–').length).toBeGreaterThan(0)
+    expect(mockGet()).toHaveBeenCalledWith('/instagram/quotes')
+  })
+
+  it('does not fetch prices when there are no setups', async () => {
+    mockTrades([])
+    renderWithAuth(<InstagramPage />, { user: REGULAR_USER })
+
+    await screen.findByText(/No Instagram setups yet/)
+    expect(mockGet()).not.toHaveBeenCalledWith('/instagram/quotes')
   })
 
   it('disables selection for setups already in signals or missing levels', async () => {
