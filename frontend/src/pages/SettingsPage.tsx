@@ -506,7 +506,7 @@ export function SettingsPage() {
             </div>
             <Toggle
               label="Auto-trade Instagram signals"
-              checked={config?.autoTradeInstagram ?? false}
+              checked={config?.autoTradeInstagram ?? true}
               onChange={v => togglePause.mutate({ autoTradeInstagram: v })}
               disabled={togglePause.isPending}
             />

@@ -60,7 +60,7 @@ public class UserConfig {
     private BigDecimal partialProfitBookingPercent = new BigDecimal("50");
 
     @Builder.Default
-    @Column(name = "auto_trade_instagram", nullable = false) private Boolean autoTradeInstagram = false;
+    @Column(name = "auto_trade_instagram", nullable = false) private Boolean autoTradeInstagram = true;
 
     @Builder.Default
     @Column(name = "near_stop_alerts_enabled", nullable = false) private Boolean nearStopAlertsEnabled = true;

@@ -129,4 +129,12 @@ class UserServiceTest {
         assertThat(response.partialProfitBookingEnabled()).isTrue();
         assertThat(response.partialProfitBookingPercent()).isEqualByComparingTo(BigDecimal.valueOf(50));
     }
+
+    @Test
+    void newConfig_autoTradesInstagramSignalsAndSendsNearStopAlertsByDefault() {
+        UserConfig cfg = UserConfig.builder().build();
+
+        assertThat(cfg.getAutoTradeInstagram()).isTrue();
+        assertThat(cfg.getNearStopAlertsEnabled()).isTrue();
+    }
 }

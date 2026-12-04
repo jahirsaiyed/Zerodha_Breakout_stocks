@@ -1,6 +1,6 @@
--- Instagram signals no longer trade automatically unless a user opts in.
+-- Instagram signals trade automatically by default; a user can switch it off.
 ALTER TABLE user_configs
-    ADD COLUMN auto_trade_instagram BOOLEAN NOT NULL DEFAULT FALSE;
+    ADD COLUMN auto_trade_instagram BOOLEAN NOT NULL DEFAULT TRUE;
 
 -- Telegram alert when an active position's price comes within 2% of its stop.
 ALTER TABLE user_configs

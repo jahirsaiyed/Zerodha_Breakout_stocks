@@ -97,7 +97,7 @@ public class PortfolioEngine {
         }
 
         List<Signal> candidates = db.getCandidateSignals(userId, occupiedSymbols,
-                Boolean.TRUE.equals(config.getAutoTradeInstagram()));
+                !Boolean.FALSE.equals(config.getAutoTradeInstagram()));
         log.info("[TRADE] user={} occupiedSymbols={} candidates={}", userId, occupiedSymbols.size(), candidates.size());
         if (candidates.isEmpty()) {
             log.info("[TRADE] user={} no candidates — skipping", userId);

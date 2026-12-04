@@ -68,7 +68,7 @@ const CONFIG: UserConfig = {
   syncPaused: false,
   partialProfitBookingEnabled: false,
   partialProfitBookingPercent: 50,
-  autoTradeInstagram: false,
+  autoTradeInstagram: true,
   nearStopAlertsEnabled: true,
 }
 
