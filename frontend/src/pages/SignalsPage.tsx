@@ -22,6 +22,8 @@ import {
 import { NoticeBanner, apiError, type Notice } from '../components/ui/NoticeBanner'
 import { SummaryStrip } from '../components/ui/SummaryStrip'
 import { quotesRefetchInterval } from '../lib/quotesPolling'
+import { useIsPhone } from '../hooks/useMediaQuery'
+import { SignalCards } from '../components/signals/SignalCards'
 
 const SIGNAL_COLUMN_OPTIONS = DEFAULT_SIGNAL_COLUMNS.map(key => ({ key, label: SIGNAL_COLUMN_LABELS[key] }))
 const EMPTY = { symbol: '', entryPrice: '', stopLoss: '', target: '', closingBasis: 'DAILY' as StopLossBasis, notes: '' }
@@ -60,6 +62,7 @@ export function SignalsPage() {
   const [tradeSignal, setTradeSignal] = useState<Signal | null>(null)
   const [manualSignal, setManualSignal] = useState<Signal | null>(null)
   const [openId, setOpenId] = useState<number | null>(null)
+  const isPhone = useIsPhone()
   const [notice, setNotice] = useState<Notice | null>(null)
   const [filters, setFilters] = useState<SignalFilters>(NO_FILTERS)
   const [sort, setSort] = useState<SignalSort>('rank')
@@ -306,6 +309,7 @@ export function SignalsPage() {
       </section>
 
       <div className="mt-4 max-h-[70vh] overflow-auto rounded-xl border border-gray-200 bg-white">
+        {isPhone ? <SignalCards rows={rows} onOpen={setOpenId} /> : (
         <table className="min-w-full text-sm">
           <thead className="sticky top-0 z-10 border-b border-gray-200 bg-gray-50 text-left text-xs font-medium uppercase tracking-wide text-gray-500">
             <tr>
@@ -410,6 +414,7 @@ export function SignalsPage() {
             })}
           </tbody>
         </table>
+        )}
         {isLoading && <p className="px-4 py-8 text-center text-sm text-gray-400">Loading…</p>}
         {!isLoading && !signals.length && (
           <p className="px-4 py-10 text-center text-sm text-gray-500">No signals yet. Add one above, or sync the sheet.</p>

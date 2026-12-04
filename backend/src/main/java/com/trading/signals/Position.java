@@ -68,4 +68,10 @@ public class Position {
 
     @Column(name = "realised_pnl")
     private BigDecimal realisedPnl;
+
+    @Column(name = "exit_price")
+    private BigDecimal exitPrice;
+
+    @Column(name = "near_stop_alerted_at")
+    private LocalDateTime nearStopAlertedAt;
 }

@@ -198,4 +198,25 @@ describe('PositionsPage', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Yes' }))
     expect(await screen.findByRole('status')).toHaveTextContent('Order already filled')
   })
+
+  it('shows a card list instead of the table on a phone-sized screen', async () => {
+    const original = window.matchMedia
+    window.matchMedia = ((query: string) => ({
+      matches: true, media: query, onchange: null,
+      addEventListener: () => {}, removeEventListener: () => {},
+      addListener: () => {}, removeListener: () => {}, dispatchEvent: () => false,
+    })) as typeof window.matchMedia
+    try {
+      mockApiResponses()
+      renderPositions()
+
+      const list = await screen.findByRole('list', { name: 'Positions' })
+      expect(document.querySelector('table')).toBeNull()
+      expect(list).toHaveTextContent('RELIANCE')
+      await userEvent.click(within(list).getByRole('button', { name: /RELIANCE/ }))
+      expect(screen.getByRole('dialog', { name: 'RELIANCE details' })).toBeInTheDocument()
+    } finally {
+      window.matchMedia = original
+    }
+  })
 })

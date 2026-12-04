@@ -104,7 +104,7 @@ class UserServiceTest {
         UpdateConfigRequest req = new UpdateConfigRequest(
                 null, null, null, null, null, null,
                 null, null, null, null,
-                false, BigDecimal.valueOf(30));
+                false, BigDecimal.valueOf(30), null, null);
 
         UserConfigResponse response = userService.updateConfig("alice@test.com", req);
 
@@ -122,7 +122,7 @@ class UserServiceTest {
         UpdateConfigRequest req = new UpdateConfigRequest(
                 null, null, null, null, null, null,
                 null, null, null, null,
-                null, null);
+                null, null, null, null);
 
         UserConfigResponse response = userService.updateConfig("alice@test.com", req);
 

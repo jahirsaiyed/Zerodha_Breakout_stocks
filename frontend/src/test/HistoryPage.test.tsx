@@ -19,8 +19,11 @@ function closed(overrides: Partial<Position>): Position {
 }
 
 const POSITIONS = [
-  closed({ id: 1, symbol: 'TCS', realisedPnl: 300 }),
-  closed({ id: 2, symbol: 'INFY', status: 'CLOSED_SL', realisedPnl: -100, closedAt: '2026-11-06T09:00:00Z' }),
+  closed({ id: 1, symbol: 'TCS', realisedPnl: 300, exitPrice: 130, signalSource: 'GOOGLE_SHEET' }),
+  closed({
+    id: 2, symbol: 'INFY', status: 'CLOSED_SL', realisedPnl: -100, closedAt: '2026-11-06T09:00:00Z',
+    exitPrice: 90, signalSource: 'INSTAGRAM',
+  }),
   closed({ id: 3, symbol: 'BEL', status: 'ACTIVE', closedAt: null, realisedPnl: null }),
 ]
 
@@ -42,7 +45,7 @@ describe('HistoryPage', () => {
     expect(strip).toHaveTextContent('Win rate50%')
     expect(strip).toHaveTextContent('Profit factor3.00')
     const headers = Array.from(document.querySelectorAll('table thead th')).map(th => th.textContent)
-    expect(headers).toEqual(['Symbol', 'Qty', 'Avg Entry', 'P&L', 'Return', 'Held', 'Outcome', 'Closed'])
+    expect(headers).toEqual(['Symbol', 'Qty', 'Avg Entry', 'Exit', 'P&L', 'Return', 'R', 'Held', 'Outcome', 'Source', 'Closed'])
     expect(symbols()).toEqual(['INFY', 'TCS'])
   })
 
@@ -52,7 +55,7 @@ describe('HistoryPage', () => {
     await screen.findByText('TCS')
 
     const headers = Array.from(document.querySelectorAll('table thead th')).map(th => th.textContent)
-    expect(headers).toEqual(['Symbol', 'Closed', 'Qty', 'Avg Entry', 'P&L', 'Return', 'Held', 'Outcome'])
+    expect(headers).toEqual(['Symbol', 'Closed', 'Qty', 'Avg Entry', 'Exit', 'P&L', 'Return', 'R', 'Held', 'Outcome', 'Source'])
   })
 
   it('filters by outcome and sorts by P&L', async () => {
@@ -72,5 +75,32 @@ describe('HistoryPage', () => {
     const drawer = screen.getByRole('dialog', { name: 'TCS details' })
     expect(drawer).toHaveTextContent('Realised P&L+₹300.00(+30.0%)')
     expect(drawer).toHaveTextContent('Held3 days')
+  })
+
+  it('compares sources and shows exit price and R for each trade', async () => {
+    renderWithAuth(<HistoryPage />, { user: REGULAR_USER })
+    await screen.findByText('TCS')
+
+    const bySource = screen.getByRole('region', { name: 'Performance by source' })
+    expect(bySource).toHaveTextContent('Sheet+₹300.001 trade · 100% win rate')
+    expect(bySource).toHaveTextContent('Instagram-₹100.001 trade · 0% win rate')
+    expect(screen.getByText('+3.00R')).toBeInTheDocument()   // (130-100)/(100-90)
+    expect(screen.getByText('-1.00R')).toBeInTheDocument()
+  })
+
+  it('exports the listed trades as a CSV file', async () => {
+    const createUrl = vi.fn(() => 'blob:x')
+    const revokeUrl = vi.fn()
+    Object.assign(URL, { createObjectURL: createUrl, revokeObjectURL: revokeUrl })
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+    renderWithAuth(<HistoryPage />, { user: REGULAR_USER })
+    await screen.findByText('TCS')
+
+    await userEvent.click(screen.getByRole('button', { name: 'Export CSV' }))
+
+    expect(createUrl).toHaveBeenCalledTimes(1)
+    expect(click).toHaveBeenCalledTimes(1)
+    expect(revokeUrl).toHaveBeenCalledWith('blob:x')
+    click.mockRestore()
   })
 })

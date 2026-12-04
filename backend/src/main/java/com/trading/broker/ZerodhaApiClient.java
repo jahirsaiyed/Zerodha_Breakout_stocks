@@ -247,7 +247,9 @@ public class ZerodhaApiClient {
                     int filled = latest.path("filled_quantity").asInt(0);
                     BigDecimal avgPrice = new BigDecimal(
                             latest.path("average_price").asText("0"));
-                    return new BrokerOrderDetail(status, filled, avgPrice);
+                    String message = latest.path("status_message").asText("");
+                    return new BrokerOrderDetail(status, filled, avgPrice,
+                            message.isBlank() ? null : message);
                 }
             }
             return new BrokerOrderDetail(BrokerOrderStatus.UNKNOWN, 0, BigDecimal.ZERO);

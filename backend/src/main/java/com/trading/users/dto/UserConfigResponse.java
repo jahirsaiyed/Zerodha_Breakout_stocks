@@ -18,5 +18,7 @@ public record UserConfigResponse(
     Boolean tradingPaused,
     Boolean syncPaused,
     Boolean partialProfitBookingEnabled,
-    BigDecimal partialProfitBookingPercent
+    BigDecimal partialProfitBookingPercent,
+    Boolean autoTradeInstagram,
+    Boolean nearStopAlertsEnabled
 ) {}

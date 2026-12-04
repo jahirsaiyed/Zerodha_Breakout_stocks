@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import api from '../lib/api'
+import { useIsPhone } from '../hooks/useMediaQuery'
+import { PositionCards } from '../components/positions/PositionCards'
 import type { LivePosition, Position } from '../lib/types'
 import { Badge } from '../components/Badge'
 import { CustomizePanel } from '../components/CustomizePanel'
@@ -53,6 +55,7 @@ export function PositionsPage() {
   const [query, setQuery] = useState('')
   const [sort, setSort] = useState<PositionSort>('pnl')
   const [openId, setOpenId] = useState<number | null>(null)
+  const isPhone = useIsPhone()
   const [closingPosition, setClosingPosition] = useState<Position | null>(null)
   const [cancelling, setCancelling] = useState<number | null>(null)
   const [confirmingFill, setConfirmingFill] = useState<Position | null>(null)
@@ -219,6 +222,8 @@ export function PositionsPage() {
           <p className={EMPTY}>
             {query ? 'No positions match the search.' : `No ${tab === 'ACTIVE' ? 'active' : 'pending'} positions`}
           </p>
+        ) : isPhone ? (
+          <PositionCards rows={rows} onOpen={setOpenId} />
         ) : (
           <table className="min-w-full text-sm">
             <thead className={THEAD}>

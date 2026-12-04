@@ -183,7 +183,8 @@ export function SettingsPage() {
   })
 
   const togglePause = useMutation({
-    mutationFn: (patch: { tradingPaused?: boolean; syncPaused?: boolean; partialProfitBookingEnabled?: boolean }) =>
+    mutationFn: (patch: Partial<Pick<UserConfig,
+      'tradingPaused' | 'syncPaused' | 'partialProfitBookingEnabled' | 'autoTradeInstagram' | 'nearStopAlertsEnabled'>>) =>
       api.put('/users/me/config', patch),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['config'] })
@@ -487,6 +488,44 @@ export function SettingsPage() {
               disabled={!(config?.partialProfitBookingEnabled ?? true)}
               className={inputCls + ' disabled:cursor-not-allowed disabled:bg-gray-50 disabled:text-gray-400'} />
           </Field>
+        </div>
+      </div>
+
+      {/* Signal sources and alerts */}
+      <div className="rounded-xl border border-gray-200 bg-white p-6">
+        <h2 className="text-sm font-semibold text-gray-900">Automation &amp; Alerts</h2>
+        <p className="mb-4 mt-1 text-xs text-gray-400">These apply immediately.</p>
+        <div className="divide-y divide-gray-100">
+          <div className="flex items-start justify-between gap-4 pb-4">
+            <div>
+              <p className="text-sm font-medium text-gray-800">Auto-trade Instagram signals</p>
+              <p className="mt-0.5 text-xs text-gray-400">
+                When off, the scheduled trading loop skips signals imported from Instagram. You can still
+                place or record them by hand from the Instagram and Signals pages.
+              </p>
+            </div>
+            <Toggle
+              label="Auto-trade Instagram signals"
+              checked={config?.autoTradeInstagram ?? false}
+              onChange={v => togglePause.mutate({ autoTradeInstagram: v })}
+              disabled={togglePause.isPending}
+            />
+          </div>
+          <div className="flex items-start justify-between gap-4 pt-4">
+            <div>
+              <p className="text-sm font-medium text-gray-800">Near-stop Telegram alerts</p>
+              <p className="mt-0.5 text-xs text-gray-400">
+                Message me when an open position trades within 2% of its stop loss — at most once a day per
+                position. Needs a connected Telegram bot.
+              </p>
+            </div>
+            <Toggle
+              label="Near-stop Telegram alerts"
+              checked={config?.nearStopAlertsEnabled ?? true}
+              onChange={v => togglePause.mutate({ nearStopAlertsEnabled: v })}
+              disabled={togglePause.isPending}
+            />
+          </div>
         </div>
       </div>
 

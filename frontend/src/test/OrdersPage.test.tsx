@@ -20,7 +20,10 @@ function order(overrides: Partial<Order>): Order {
 const ORDERS = [
   order({ id: 1, symbol: 'RELIANCE', placedAt: '2026-12-01T04:00:00Z' }),
   order({ id: 2, symbol: 'TCS', status: 'PENDING', zerodhaOrderId: 'Z2', placedAt: '2026-12-03T04:00:00Z' }),
-  order({ id: 3, symbol: 'INFY', type: 'EXIT_SL', status: 'REJECTED', zerodhaOrderId: null, placedAt: '2026-12-02T04:00:00Z' }),
+  order({
+    id: 3, symbol: 'INFY', type: 'EXIT_SL', status: 'REJECTED', zerodhaOrderId: null, placedAt: '2026-12-02T04:00:00Z',
+    statusMessage: 'Insufficient holdings',
+  }),
 ]
 
 const symbols = () => Array.from(document.querySelectorAll('table tbody tr')).map(tr => tr.querySelector('td')?.textContent)
@@ -44,6 +47,7 @@ describe('OrdersPage', () => {
     expect(strip).toHaveTextContent('All orders3')
     expect(screen.getByText('Exit (SL)', { selector: 'td span' })).toBeInTheDocument()
     expect(screen.getAllByText('₹2,500.00')).toHaveLength(3)
+    expect(screen.getByText('Insufficient holdings')).toBeInTheDocument()
   })
 
   it('filters by status, type and search text', async () => {

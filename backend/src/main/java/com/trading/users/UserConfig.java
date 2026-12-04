@@ -59,6 +59,12 @@ public class UserConfig {
     @Column(name = "partial_profit_booking_percent", nullable = false)
     private BigDecimal partialProfitBookingPercent = new BigDecimal("50");
 
+    @Builder.Default
+    @Column(name = "auto_trade_instagram", nullable = false) private Boolean autoTradeInstagram = false;
+
+    @Builder.Default
+    @Column(name = "near_stop_alerts_enabled", nullable = false) private Boolean nearStopAlertsEnabled = true;
+
     @UpdateTimestamp
     @Column(name = "updated_at", nullable = false) private LocalDateTime updatedAt;
 }

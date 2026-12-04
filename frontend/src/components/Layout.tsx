@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { NavLink, Outlet } from 'react-router-dom'
 import { useAuth } from '../contexts/AuthContext'
+import { MarketStatusBadge } from './MarketStatusBadge'
 
 function Icon({ d }: { d: string }) {
   return (
@@ -76,6 +77,8 @@ function SidebarContent({ user, logout, onNavClick }: {
           </NavLink>
         )}
       </nav>
+
+      <MarketStatusBadge />
 
       {/* User footer */}
       <div className="border-t border-gray-200 px-4 py-3">

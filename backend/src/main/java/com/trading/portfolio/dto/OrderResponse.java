@@ -16,7 +16,8 @@ public record OrderResponse(
         String zerodhaOrderId,
         Long positionId,
         LocalDateTime placedAt,
-        LocalDateTime updatedAt
+        LocalDateTime updatedAt,
+        String statusMessage
 ) {
     public static OrderResponse from(Order order) {
         return new OrderResponse(
@@ -30,7 +31,8 @@ public record OrderResponse(
                 order.getZerodhaOrderId(),
                 order.getPosition() != null ? order.getPosition().getId() : null,
                 order.getPlacedAt(),
-                order.getUpdatedAt()
+                order.getUpdatedAt(),
+                order.getStatusMessage()
         );
     }
 }
