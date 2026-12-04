@@ -105,7 +105,7 @@ export function CustomizePanel({ label, options, visibleKeys, onChange, reorderO
       </button>
 
       {open && (
-        <div id={panelId} role="menu" className="absolute right-0 z-10 mt-1.5 w-60 rounded-lg border border-gray-200 bg-white p-2 shadow-lg">
+        <div id={panelId} role="menu" className="absolute right-0 z-10 mt-1.5 w-60 rounded-lg border border-gray-200 bg-surface p-2 shadow-lg">
           {displayKeys.map((key, index) => {
             const isVisible = reorderOnly || visibleKeySet.has(key)
             const optionLabel = labelByKey.get(key) ?? key
@@ -136,7 +136,7 @@ export function CustomizePanel({ label, options, visibleKeys, onChange, reorderO
                       type="checkbox"
                       checked={isVisible}
                       onChange={() => toggle(key)}
-                      className="h-3.5 w-3.5 rounded border-gray-300 text-indigo-500 focus:ring-indigo-400"
+                      className="h-3.5 w-3.5 rounded border-gray-300 text-accent-500 focus:ring-accent-400"
                     />
                   )}
                   {optionLabel}
@@ -147,7 +147,7 @@ export function CustomizePanel({ label, options, visibleKeys, onChange, reorderO
                     aria-label={`Move ${optionLabel} up`}
                     disabled={index === 0}
                     onClick={() => moveBy(key, -1)}
-                    className="px-1 text-[10px] leading-3 text-gray-400 hover:text-indigo-600 disabled:opacity-30"
+                    className="px-1 text-[10px] leading-3 text-gray-400 hover:text-accent-600 disabled:opacity-30"
                   >
                     ▲
                   </button>
@@ -156,7 +156,7 @@ export function CustomizePanel({ label, options, visibleKeys, onChange, reorderO
                     aria-label={`Move ${optionLabel} down`}
                     disabled={index === displayKeys.length - 1}
                     onClick={() => moveBy(key, 1)}
-                    className="px-1 text-[10px] leading-3 text-gray-400 hover:text-indigo-600 disabled:opacity-30"
+                    className="px-1 text-[10px] leading-3 text-gray-400 hover:text-accent-600 disabled:opacity-30"
                   >
                     ▼
                   </button>

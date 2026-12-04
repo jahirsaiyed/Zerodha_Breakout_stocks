@@ -6,6 +6,7 @@ import { render } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { AuthContext } from '../contexts/AuthContext'
+import { ThemeProvider } from '../contexts/ThemeProvider'
 
 interface User { id: number; name: string; email: string; role: string; active: boolean }
 
@@ -22,7 +23,7 @@ interface RenderWithAuthOptions {
 }
 
 /**
- * Renders `ui` inside MemoryRouter + QueryClientProvider + AuthContext.
+ * Renders `ui` inside MemoryRouter + QueryClientProvider + AuthContext + ThemeProvider.
  * The auth context is driven by the provided `user` and `isLoading` values,
  * so no API calls are made during tests.
  */
@@ -36,7 +37,7 @@ export function renderWithAuth(
     <QueryClientProvider client={makeQueryClient()}>
       <MemoryRouter initialEntries={[initialPath]}>
         <AuthContext.Provider value={{ user, isLoading, logout }}>
-          {ui}
+          <ThemeProvider>{ui}</ThemeProvider>
         </AuthContext.Provider>
       </MemoryRouter>
     </QueryClientProvider>

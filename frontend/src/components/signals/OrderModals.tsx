@@ -42,7 +42,7 @@ export function PlaceOrderModal({ signal, onClose, onSuccess }: PlaceOrderModalP
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
          onClick={e => { if (e.target === e.currentTarget) onClose() }}>
-      <div className="w-full max-w-md rounded-2xl border border-gray-200 bg-white shadow-xl">
+      <div className="w-full max-w-md rounded-2xl border border-gray-200 bg-surface shadow-xl">
 
         {/* Header */}
         <div className="flex items-center justify-between border-b border-gray-100 px-6 py-4">
@@ -65,7 +65,7 @@ export function PlaceOrderModal({ signal, onClose, onSuccess }: PlaceOrderModalP
             { label: 'Stop Loss', value: `₹${fmt(signal.stopLoss)}` },
             { label: 'Target', value: `₹${fmt(signal.target)}` },
           ].map(({ label, value }) => (
-            <div key={label} className="bg-white px-4 py-3">
+            <div key={label} className="bg-surface px-4 py-3">
               <p className="text-xs text-gray-400">{label}</p>
               <p className="mt-0.5 font-medium text-gray-800">{value}</p>
             </div>
@@ -169,8 +169,8 @@ export function PlaceOrderModal({ signal, onClose, onSuccess }: PlaceOrderModalP
           <button
             onClick={() => place.mutate()}
             disabled={!preview?.canPlace || place.isPending || isLoading}
-            className="rounded-lg bg-indigo-500 px-4 py-2 text-sm font-medium text-white
-                       hover:bg-indigo-600 disabled:cursor-not-allowed disabled:opacity-50">
+            className="rounded-lg bg-accent-fill px-4 py-2 text-sm font-medium text-white
+                       hover:bg-accent-fill-hover disabled:cursor-not-allowed disabled:opacity-50">
             {place.isPending
               ? 'Placing…'
               : preview?.canPlace
@@ -218,7 +218,7 @@ export function RecordManualOrderModal({ signal, onClose, onSuccess }: RecordMan
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
          onClick={e => { if (e.target === e.currentTarget) onClose() }}>
-      <div className="w-full max-w-md rounded-2xl border border-amber-200 bg-white shadow-xl">
+      <div className="w-full max-w-md rounded-2xl border border-amber-200 bg-surface shadow-xl">
 
         {/* Header */}
         <div className="flex items-center justify-between border-b border-gray-100 px-6 py-4">
@@ -278,8 +278,8 @@ export function RecordManualOrderModal({ signal, onClose, onSuccess }: RecordMan
           <button
             onClick={() => record.mutate()}
             disabled={!qtyValid || !priceValid || record.isPending}
-            className="rounded-lg bg-amber-500 px-4 py-2 text-sm font-medium text-white
-                       hover:bg-amber-600 disabled:cursor-not-allowed disabled:opacity-50">
+            className="rounded-lg bg-amber-fill px-4 py-2 text-sm font-medium text-white
+                       hover:bg-amber-fill-hover disabled:cursor-not-allowed disabled:opacity-50">
             {record.isPending ? 'Recording…' : 'Record Trade'}
           </button>
         </div>
@@ -293,7 +293,7 @@ function Row({ label, value, highlight = false, danger = false, sub }: { label: 
     <div className="flex items-center justify-between px-4 py-2.5">
       <span className="text-xs text-gray-500">{label}</span>
       <div className="flex items-baseline gap-1.5">
-        <span className={`text-sm font-medium ${danger ? 'text-red-600' : highlight ? 'text-indigo-700' : 'text-gray-700'}`}>{value}</span>
+        <span className={`text-sm font-medium ${danger ? 'text-red-600' : highlight ? 'text-accent-700' : 'text-gray-700'}`}>{value}</span>
         {sub && <span className="text-xs text-red-400">{sub}</span>}
       </div>
     </div>

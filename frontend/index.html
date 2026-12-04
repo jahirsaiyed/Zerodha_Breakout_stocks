@@ -5,6 +5,22 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>app</title>
+    <script>
+      // Apply the saved theme and light/dark mode before the first paint so the page never flashes
+      // the wrong colours. Keep the keys and names in step with src/lib/theme.ts.
+      (function () {
+        var theme = 'indigo', mode = 'system'
+        try {
+          var t = localStorage.getItem('zbs.theme'), m = localStorage.getItem('zbs.mode')
+          if (t === 'indigo' || t === 'ocean' || t === 'violet' || t === 'teal') theme = t
+          if (m === 'light' || m === 'dark' || m === 'system') mode = m
+        } catch (e) {}
+        var dark = mode === 'dark' ||
+          (mode === 'system' && !!window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches)
+        document.documentElement.dataset.theme = theme
+        if (dark) document.documentElement.classList.add('dark')
+      })()
+    </script>
   </head>
   <body>
     <div id="root"></div>

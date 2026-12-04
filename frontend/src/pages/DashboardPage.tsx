@@ -138,7 +138,7 @@ export function DashboardPage() {
               variant={config?.zerodhaConnected ? 'green' : 'gray'}
             />
             {!config?.zerodhaConnected && (
-              <a href="/api/zerodha/login" className="text-xs font-medium text-indigo-600 hover:text-indigo-700">
+              <a href="/api/zerodha/login" className="text-xs font-medium text-accent-600 hover:text-accent-700">
                 Reconnect →
               </a>
             )}
@@ -176,14 +176,14 @@ export function DashboardPage() {
               onChange={handleColumnsChange}
               defaultKeys={DEFAULT_POSITION_COLUMNS}
             />
-            <Link to="/positions" className="text-xs font-medium text-indigo-600 hover:text-indigo-700">View all →</Link>
+            <Link to="/positions" className="text-xs font-medium text-accent-600 hover:text-accent-700">View all →</Link>
           </div>
         </div>
 
-        <div className="mt-3 overflow-auto rounded-xl border border-gray-200 bg-white">
+        <div className="mt-3 overflow-auto rounded-xl border border-gray-200 bg-surface">
           {active.length === 0 ? (
             <p className={EMPTY}>
-              No active positions. <Link to="/signals" className="text-indigo-600 hover:underline">Add a signal</Link> to get started.
+              No active positions. <Link to="/signals" className="text-accent-600 hover:underline">Add a signal</Link> to get started.
             </p>
           ) : (
             <table className="min-w-full text-sm">
@@ -224,7 +224,7 @@ export function DashboardPage() {
         {active.length > MAX_ROWS && (
           <p className="mt-2 text-xs text-gray-400">
             Showing {MAX_ROWS} of {active.length}.{' '}
-            <Link to="/positions" className="text-indigo-600 hover:underline">See all positions</Link>
+            <Link to="/positions" className="text-accent-600 hover:underline">See all positions</Link>
           </p>
         )}
       </section>

@@ -45,7 +45,7 @@ export function TradeDrawer({ trade: t, onClose }: TradeDrawerProps) {
       {t.notes && <p className="mt-4 whitespace-pre-wrap text-sm text-gray-700">{t.notes}</p>}
       {t.postUrl?.startsWith(INSTAGRAM_URL_PREFIX) && (
         <a href={t.postUrl} target="_blank" rel="noopener noreferrer"
-           className="mt-4 text-sm font-medium text-indigo-600 hover:text-indigo-500">
+           className="mt-4 text-sm font-medium text-accent-600 hover:text-accent-500">
           Open the Instagram post ↗
         </a>
       )}

@@ -6,6 +6,8 @@ import api from '../lib/api'
 import type { UserConfig, AccountSummary, LivePosition, TelegramChat } from '../lib/types'
 import { Badge } from '../components/Badge'
 import { NoticeBanner, type Notice } from '../components/ui/NoticeBanner'
+import { ThemeModeSwitch } from '../components/theme/ThemeModeSwitch'
+import { ThemePicker } from '../components/theme/ThemePicker'
 import { PageHeader } from '../components/ui/PageHeader'
 import { SummaryStrip } from '../components/ui/SummaryStrip'
 import { PAGE } from '../components/ui/styles'
@@ -16,7 +18,7 @@ function SectionNotice({ notice, onDismiss }: { notice: Notice; onDismiss: () =>
   return <div className="-mt-2 mb-4"><NoticeBanner notice={notice} onDismiss={onDismiss} /></div>
 }
 
-type Tab = 'overview' | 'trading' | 'connections' | 'security'
+type Tab = 'overview' | 'trading' | 'connections' | 'appearance' | 'security'
 
 function Field({ label, children, hint }: { label: string; children: React.ReactNode; hint?: string }) {
   return (
@@ -48,24 +50,25 @@ function Toggle({
       disabled={disabled}
       onClick={() => onChange(!checked)}
       className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition-colors
-        focus:outline-none focus:ring-2 focus:ring-indigo-400 focus:ring-offset-2
+        focus:outline-none focus:ring-2 focus:ring-accent-400 focus:ring-offset-2
         disabled:opacity-50 disabled:cursor-not-allowed
-        ${checked ? 'bg-indigo-500' : 'bg-gray-200'}`}
+        ${checked ? 'bg-accent-fill' : 'bg-gray-200'}`}
     >
       <span
-        className={`inline-block h-4 w-4 translate-x-1 rounded-full bg-white shadow transition-transform
+        className={`inline-block h-4 w-4 translate-x-1 rounded-full bg-surface shadow transition-transform
           ${checked ? 'translate-x-6' : 'translate-x-1'}`}
       />
     </button>
   )
 }
 
-const inputCls = "w-full rounded-md border border-gray-200 px-3 py-2 text-sm focus:border-indigo-400 focus:outline-none focus:ring-1 focus:ring-indigo-400"
+const inputCls = "w-full rounded-md border border-gray-200 px-3 py-2 text-sm focus:border-accent-400 focus:outline-none focus:ring-1 focus:ring-accent-400"
 
 const TABS: { id: Tab; label: string }[] = [
   { id: 'overview',     label: 'Overview' },
   { id: 'trading',      label: 'Trading' },
   { id: 'connections',  label: 'Connections' },
+  { id: 'appearance',   label: 'Appearance' },
   { id: 'security',     label: 'Security' },
 ]
 
@@ -320,7 +323,7 @@ export function SettingsPage() {
       </div>
 
       {/* Pause controls */}
-      <div className="rounded-xl border border-gray-200 bg-white p-6">
+      <div className="rounded-xl border border-gray-200 bg-surface p-6">
         <h2 className="mb-1 text-sm font-semibold text-gray-900">System Controls</h2>
         <p className="mb-5 text-xs text-gray-400">Changes take effect immediately — no save required.</p>
         {pauseError && <SectionNotice notice={{ kind: 'error', title: pauseError }} onDismiss={() => setPauseError('')} />}
@@ -366,7 +369,7 @@ export function SettingsPage() {
       </div>
 
       {/* Status summary */}
-      <div className="rounded-xl border border-gray-200 bg-white p-5">
+      <div className="rounded-xl border border-gray-200 bg-surface p-5">
         <h2 className="mb-3 text-sm font-semibold text-gray-900">Connection Status</h2>
         <div className="flex flex-wrap gap-4">
           <div className="flex items-center gap-2">
@@ -391,7 +394,7 @@ export function SettingsPage() {
   const tradingPanel = (
     <form onSubmit={handleSubmit} className="space-y-6">
       {/* Pause controls (mirrored for quick access) */}
-      <div className="rounded-xl border border-gray-200 bg-white p-6">
+      <div className="rounded-xl border border-gray-200 bg-surface p-6">
         <h2 className="mb-1 text-sm font-semibold text-gray-900">Quick Controls</h2>
         <p className="mb-5 text-xs text-gray-400">Changes take effect immediately — no save required.</p>
         {pauseError && <SectionNotice notice={{ kind: 'error', title: pauseError }} onDismiss={() => setPauseError('')} />}
@@ -424,7 +427,7 @@ export function SettingsPage() {
       </div>
 
       {/* Trading config */}
-      <div className="rounded-xl border border-gray-200 bg-white p-6">
+      <div className="rounded-xl border border-gray-200 bg-surface p-6">
         <h2 className="mb-5 text-sm font-semibold text-gray-900">Trading Configuration</h2>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Field label="Max Positions" hint="Maximum simultaneous open positions (1–50)">
@@ -465,7 +468,7 @@ export function SettingsPage() {
       </div>
 
       {/* Partial profit booking */}
-      <div className="rounded-xl border border-gray-200 bg-white p-6">
+      <div className="rounded-xl border border-gray-200 bg-surface p-6">
         <div className="mb-1 flex items-center justify-between gap-4">
           <h2 className="text-sm font-semibold text-gray-900">Partial Profit Booking</h2>
           <Toggle
@@ -492,7 +495,7 @@ export function SettingsPage() {
       </div>
 
       {/* Signal sources and alerts */}
-      <div className="rounded-xl border border-gray-200 bg-white p-6">
+      <div className="rounded-xl border border-gray-200 bg-surface p-6">
         <h2 className="text-sm font-semibold text-gray-900">Automation &amp; Alerts</h2>
         <p className="mb-4 mt-1 text-xs text-gray-400">These apply immediately.</p>
         <div className="divide-y divide-gray-100">
@@ -531,8 +534,8 @@ export function SettingsPage() {
 
       <div className="flex items-center gap-3">
         <button type="submit" disabled={update.isPending}
-          className="rounded-md bg-indigo-500 px-5 py-2 text-sm font-medium text-white
-                     hover:bg-indigo-600 disabled:opacity-60">
+          className="rounded-md bg-accent-fill px-5 py-2 text-sm font-medium text-white
+                     hover:bg-accent-fill-hover disabled:opacity-60">
           {update.isPending ? 'Saving…' : 'Save Changes'}
         </button>
         {saved && <span className="text-sm text-emerald-600">Saved successfully</span>}
@@ -544,7 +547,7 @@ export function SettingsPage() {
   const connectionsPanel = (
     <div className="space-y-6">
       {/* Zerodha */}
-      <div className="rounded-xl border border-gray-200 bg-white p-6">
+      <div className="rounded-xl border border-gray-200 bg-surface p-6">
         <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="text-sm font-semibold text-gray-900">Zerodha</h2>
@@ -563,8 +566,8 @@ export function SettingsPage() {
               </button>
             ) : (
               <a href="/api/zerodha/login"
-                className="rounded-md bg-indigo-500 px-3 py-1.5 text-xs font-medium text-white
-                           hover:bg-indigo-600">
+                className="rounded-md bg-accent-fill px-3 py-1.5 text-xs font-medium text-white
+                           hover:bg-accent-fill-hover">
                 Connect Zerodha
               </a>
             )}
@@ -585,7 +588,7 @@ export function SettingsPage() {
                 className={inputCls + ' max-w-xs'} />
               <button type="submit" disabled={update.isPending}
                 className="rounded-md border border-gray-200 px-3 py-2 text-xs text-gray-500
-                           hover:border-indigo-200 hover:bg-indigo-50 hover:text-indigo-600 disabled:opacity-60">
+                           hover:border-accent-200 hover:bg-accent-50 hover:text-accent-600 disabled:opacity-60">
                 {update.isPending ? 'Saving…' : 'Save'}
               </button>
             </div>
@@ -595,7 +598,7 @@ export function SettingsPage() {
       </div>
 
       {/* Telegram Bot */}
-      <div className="rounded-xl border border-gray-200 bg-white p-6">
+      <div className="rounded-xl border border-gray-200 bg-surface p-6">
         <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="text-sm font-semibold text-gray-900">Telegram Bot</h2>
@@ -614,7 +617,7 @@ export function SettingsPage() {
         {config?.hasBotToken ? (
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div className="flex items-center gap-3">
-              <div className="flex h-10 w-10 items-center justify-center rounded-full bg-indigo-100 text-indigo-600 text-sm font-bold select-none">
+              <div className="flex h-10 w-10 items-center justify-center rounded-full bg-accent-100 text-accent-600 text-sm font-bold select-none">
                 {(config.botName ?? 'B').charAt(0).toUpperCase()}
               </div>
               <div>
@@ -653,8 +656,8 @@ export function SettingsPage() {
             <button
               type="submit"
               disabled={connectBot.isPending || !botToken.trim()}
-              className="rounded-md bg-indigo-500 px-4 py-2 text-sm font-medium text-white
-                         hover:bg-indigo-600 disabled:opacity-60">
+              className="rounded-md bg-accent-fill px-4 py-2 text-sm font-medium text-white
+                         hover:bg-accent-fill-hover disabled:opacity-60">
               {connectBot.isPending ? 'Connecting…' : 'Connect Bot'}
             </button>
           </form>
@@ -663,7 +666,7 @@ export function SettingsPage() {
 
       {/* Telegram Notifications — only shown once bot is configured */}
       {config?.hasBotToken && (
-        <div className="rounded-xl border border-gray-200 bg-white p-6">
+        <div className="rounded-xl border border-gray-200 bg-surface p-6">
           <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 className="text-sm font-semibold text-gray-900">Notification Chat</h2>
@@ -673,7 +676,7 @@ export function SettingsPage() {
               <button type="button" onClick={() => telegramTest.mutate()}
                 disabled={telegramTest.isPending}
                 className="rounded-md border border-gray-200 px-3 py-1 text-xs text-gray-500
-                           hover:border-indigo-200 hover:bg-indigo-50 hover:text-indigo-600 disabled:opacity-60">
+                           hover:border-accent-200 hover:bg-accent-50 hover:text-accent-600 disabled:opacity-60">
                 {telegramTest.isPending ? 'Sending…' : 'Send Test'}
               </button>
             )}
@@ -707,7 +710,7 @@ export function SettingsPage() {
             )}
             <button type="submit" disabled={update.isPending}
               className="rounded-md border border-gray-200 px-3 py-2 text-xs text-gray-500
-                         hover:border-indigo-200 hover:bg-indigo-50 hover:text-indigo-600 disabled:opacity-60">
+                         hover:border-accent-200 hover:bg-accent-50 hover:text-accent-600 disabled:opacity-60">
               {update.isPending ? 'Saving…' : 'Save Chat'}
             </button>
             {saved && <span className="ml-2 text-xs text-emerald-600">Saved</span>}
@@ -717,9 +720,29 @@ export function SettingsPage() {
     </div>
   )
 
+  const appearancePanel = (
+    <div className="space-y-6">
+      <section aria-label="Colour mode" className="rounded-xl border border-gray-200 bg-surface p-6">
+        <h2 className="text-sm font-semibold text-gray-900">Mode</h2>
+        <p className="mb-4 mt-1 text-xs text-gray-400">
+          System follows your device's light or dark setting and switches with it.
+        </p>
+        <ThemeModeSwitch />
+      </section>
+      <section aria-label="Theme" className="rounded-xl border border-gray-200 bg-surface p-6">
+        <h2 className="text-sm font-semibold text-gray-900">Theme</h2>
+        <p className="mb-4 mt-1 text-xs text-gray-400">
+          The accent and background colours. Profit, loss and warning colours stay the same in every theme.
+          Saved on this device.
+        </p>
+        <ThemePicker />
+      </section>
+    </div>
+  )
+
   const securityPanel = (
     <form onSubmit={handlePasswordSubmit} className="space-y-6">
-      <div className="rounded-xl border border-gray-200 bg-white p-6">
+      <div className="rounded-xl border border-gray-200 bg-surface p-6">
         <h2 className="mb-5 text-sm font-semibold text-gray-900">Change Password</h2>
         {pwMsg && (
           <SectionNotice notice={{ kind: pwMsg.ok ? 'ok' : 'error', title: pwMsg.text }} onDismiss={() => setPwMsg(null)} />
@@ -742,8 +765,8 @@ export function SettingsPage() {
           </Field>
         </div>
         <button type="submit" disabled={changePassword.isPending}
-          className="mt-4 rounded-md bg-gray-800 px-5 py-2 text-sm font-medium text-white
-                     hover:bg-gray-900 disabled:opacity-60">
+          className="mt-4 rounded-md bg-gray-fill px-5 py-2 text-sm font-medium text-gray-50
+                     hover:bg-gray-fill-hover disabled:opacity-60">
           {changePassword.isPending ? 'Changing…' : 'Change Password'}
         </button>
       </div>
@@ -754,6 +777,7 @@ export function SettingsPage() {
     overview: overviewPanel,
     trading: tradingPanel,
     connections: connectionsPanel,
+    appearance: appearancePanel,
     security: securityPanel,
   }
 
@@ -770,7 +794,7 @@ export function SettingsPage() {
             onClick={() => setActiveTab(tab.id)}
             className={`px-4 py-2 text-sm font-medium transition-colors
               ${activeTab === tab.id
-                ? 'border-b-2 border-indigo-500 text-indigo-600'
+                ? 'border-b-2 border-accent-500 text-accent-600'
                 : 'text-gray-500 hover:text-gray-800'}`}
           >
             {tab.label}

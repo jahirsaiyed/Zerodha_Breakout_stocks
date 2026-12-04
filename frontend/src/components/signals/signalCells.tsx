@@ -22,7 +22,7 @@ export interface CellCtx {
   upside: number | null
 }
 
-export const inputCls = 'w-full min-w-[5rem] rounded border border-gray-200 bg-white px-2 py-1 text-sm font-mono focus:border-indigo-400 focus:outline-none focus:ring-1 focus:ring-indigo-400'
+export const inputCls = 'w-full min-w-[5rem] rounded border border-gray-200 bg-surface px-2 py-1 text-sm font-mono focus:border-accent-400 focus:outline-none focus:ring-1 focus:ring-accent-400'
 
 const placeholder = <span className="text-gray-300">—</span>
 

@@ -40,12 +40,12 @@ export class ErrorBoundary extends Component<Props, State> {
       }
       return (
         <div className="flex h-screen flex-col items-center justify-center gap-4 bg-gray-50 p-8 text-center">
-          <div className="rounded-xl border border-red-200 bg-white p-8 max-w-md w-full">
+          <div className="rounded-xl border border-red-200 bg-surface p-8 max-w-md w-full">
             <p className="text-sm font-semibold text-red-600">Something went wrong</p>
             <p className="mt-2 text-xs text-gray-500 break-words">{error.message}</p>
             <button
               onClick={() => this.setState({ error: null })}
-              className="mt-4 rounded-md bg-indigo-500 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-600"
+              className="mt-4 rounded-md bg-accent-fill px-4 py-2 text-sm font-medium text-white hover:bg-accent-fill-hover"
             >
               Try again
             </button>

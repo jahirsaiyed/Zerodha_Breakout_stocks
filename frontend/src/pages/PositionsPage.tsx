@@ -137,7 +137,7 @@ export function PositionsPage() {
         <>
           <span className="self-center text-xs text-gray-500">Confirm cancel?</span>
           <button onClick={() => cancel.mutate(pos.id)}
-                  className="rounded-md bg-red-500 px-2.5 py-1 text-xs font-medium text-white hover:bg-red-600">Yes</button>
+                  className="rounded-md bg-red-fill px-2.5 py-1 text-xs font-medium text-white hover:bg-red-fill-hover">Yes</button>
           <button onClick={() => setCancelling(null)}
                   className="rounded-md border border-gray-200 px-2.5 py-1 text-xs hover:bg-gray-50">No</button>
         </>
@@ -152,7 +152,7 @@ export function PositionsPage() {
   }
 
   const tabCls = (t: Tab) => tab === t
-    ? 'border-b-2 border-indigo-500 text-indigo-600 font-medium'
+    ? 'border-b-2 border-accent-500 text-accent-600 font-medium'
     : 'border-b-2 border-transparent text-gray-500 hover:text-gray-700'
 
   const columns: string[] = tab === 'ACTIVE' ? activeColumns : pendingColumns

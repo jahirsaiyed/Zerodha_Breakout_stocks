@@ -11,7 +11,7 @@ export function SignalCards({ rows, onOpen }: { rows: SignalRow[]; onOpen: (id: 
       {rows.map(({ sig, quote, upside }) => (
         <li key={sig.id}>
           <button type="button" onClick={() => onOpen(sig.id)}
-                  className={`w-full px-4 py-3 text-left transition-colors hover:bg-indigo-50/40 focus:bg-indigo-50/60 focus:outline-none ${sig.status === 'ACTIVE' ? '' : 'opacity-60'}`}>
+                  className={`w-full px-4 py-3 text-left transition-colors hover:bg-accent-50/40 focus:bg-accent-50/60 focus:outline-none ${sig.status === 'ACTIVE' ? '' : 'opacity-60'}`}>
             <div className="flex items-center justify-between gap-3">
               <span className="flex items-center gap-2">
                 <span className="font-semibold text-gray-900">{sig.symbol}</span>

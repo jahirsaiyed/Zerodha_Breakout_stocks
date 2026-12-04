@@ -23,7 +23,7 @@ import {
 
 const ADMIN_COLUMN_OPTIONS = DEFAULT_ADMIN_COLUMNS.map(key => ({ key, label: ADMIN_COLUMN_LABELS[key] }))
 const EMPTY_FORM = { name: '', email: '', password: '', role: 'USER' }
-const inputCls = 'w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm focus:border-indigo-400 focus:outline-none focus:ring-2 focus:ring-indigo-100'
+const inputCls = 'w-full rounded-lg border border-gray-200 bg-surface px-3 py-2 text-sm focus:border-accent-400 focus:outline-none focus:ring-2 focus:ring-accent-100'
 const ROW_BTN_ENABLE = 'rounded-md border border-gray-200 px-2.5 py-1 text-xs font-medium text-gray-500 transition-colors hover:border-emerald-200 hover:bg-emerald-50 hover:text-emerald-600'
 
 const fmtDateTime = (iso: string) => new Date(iso).toLocaleString('en-IN', { dateStyle: 'short', timeStyle: 'short' })
@@ -99,7 +99,7 @@ export function AdminPage() {
       if (connected == null) return <span className="text-gray-300">—</span>
       return (
         <span className="inline-flex items-center gap-1.5 text-xs text-gray-600">
-          <span className={`h-1.5 w-1.5 rounded-full ${connected ? 'bg-emerald-500' : 'bg-gray-300'}`} />
+          <span className={`h-1.5 w-1.5 rounded-full ${connected ? 'bg-emerald-fill' : 'bg-gray-300'}`} />
           {connected ? 'Connected' : 'Not connected'}
         </span>
       )
@@ -147,7 +147,7 @@ export function AdminPage() {
       )}
 
       {showForm && (
-        <section aria-label="Create user" className="mt-4 rounded-xl border border-indigo-100 bg-indigo-50/40 p-5">
+        <section aria-label="Create user" className="mt-4 rounded-xl border border-accent-100 bg-accent-50/40 p-5">
           <h2 className="mb-4 text-sm font-semibold text-gray-900">Create User</h2>
           <form onSubmit={handleSubmit} className="grid grid-cols-2 gap-4 lg:grid-cols-4">
             {([
