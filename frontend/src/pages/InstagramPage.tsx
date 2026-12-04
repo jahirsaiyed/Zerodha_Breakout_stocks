@@ -12,8 +12,8 @@ import { NoticeBanner, apiError, type Notice } from '../components/ui/NoticeBann
 import { SummaryStrip } from '../components/ui/SummaryStrip'
 import { RiskLadder } from '../components/ui/RiskLadder'
 import { TradeDrawer } from '../components/instagram/TradeDrawer'
+import { QUOTES_REFRESH_MS, quotesRefetchInterval } from '../lib/quotesPolling'
 
-const QUOTES_REFRESH_MS = 60_000
 
 function PriceCell({ ltp, entry, loading }: { ltp: number | undefined; entry: number | null; loading: boolean }) {
   if (ltp == null) return <span className="text-gray-300">{loading ? '…' : '–'}</span>
@@ -52,12 +52,14 @@ export function InstagramPage() {
     queryFn: () => api.get('/instagram/trades').then(r => r.data.data),
   })
 
+  const symbolCount = useMemo(() => new Set(trades.map(t => t.symbol)).size, [trades])
   const { data: quotes = [], isLoading: quotesLoading } = useQuery<InstagramQuote[]>({
     queryKey: ['instagram-quotes'],
     queryFn: () => api.get('/instagram/quotes').then(r => r.data.data),
     enabled: trades.length > 0,
     staleTime: QUOTES_REFRESH_MS,
-    refetchInterval: QUOTES_REFRESH_MS,
+    refetchInterval: q => quotesRefetchInterval(
+      (q.state.data?.length ?? 0) < symbolCount, q.state.dataUpdateCount),
   })
   const ltpBySymbol = useMemo(() => new Map(quotes.map(q => [q.symbol, q.ltp])), [quotes])
 

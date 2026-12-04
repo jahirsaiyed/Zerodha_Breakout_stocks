@@ -21,11 +21,11 @@ import {
 } from '../components/signals/signalCells'
 import { NoticeBanner, apiError, type Notice } from '../components/ui/NoticeBanner'
 import { SummaryStrip } from '../components/ui/SummaryStrip'
+import { quotesRefetchInterval } from '../lib/quotesPolling'
 
 const SIGNAL_COLUMN_OPTIONS = DEFAULT_SIGNAL_COLUMNS.map(key => ({ key, label: SIGNAL_COLUMN_LABELS[key] }))
 const EMPTY = { symbol: '', entryPrice: '', stopLoss: '', target: '', closingBasis: 'DAILY' as StopLossBasis, notes: '' }
 const NOTICE_TIMEOUT_MS = 8000
-const QUOTES_REFRESH_MS = 60_000
 
 const SOURCE_OPTIONS: { value: SignalSource | ''; label: string }[] = [
   { value: '', label: 'All sources' },
@@ -87,7 +87,8 @@ export function SignalsPage() {
   const { data: quotes = [] } = useQuery<SignalQuote[]>({
     queryKey: ['signals-quotes'],
     queryFn: () => api.get('/signals/quotes').then(r => r.data.data),
-    refetchInterval: QUOTES_REFRESH_MS,
+    refetchInterval: q => quotesRefetchInterval(
+      q.state.data?.some(x => x.ltp == null) ?? false, q.state.dataUpdateCount),
   })
 
   // Signals that already have an open position get "Ordered" instead of Trade/Record Manual.

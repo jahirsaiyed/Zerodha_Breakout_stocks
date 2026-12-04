@@ -47,7 +47,14 @@ public class SignalScoringService {
         int brokerQuoteCount = (int) candidates.stream()
                 .filter(c -> quotes.containsKey(c.getSymbol())).count();
         log.info("[SCORE] {} candidate(s) — broker quotes: {}/{}", candidates.size(), brokerQuoteCount, candidates.size());
-        Map<String, BigDecimal> workingQuotes = resolveQuotes(candidates, quotes);
+        return rankWithPrices(candidates, resolveQuotes(candidates, quotes));
+    }
+
+    /**
+     * Ranks using only the given prices, without fetching any that are missing: for callers that
+     * already looked prices up (such as the quotes endpoint) and must answer quickly.
+     */
+    public List<ScoredSignal> rankWithPrices(List<Signal> candidates, Map<String, BigDecimal> workingQuotes) {
 
         // Step 1: filter invalid and compute proximity
         record Candidate(Signal signal, BigDecimal ltp, BigDecimal proximity) {}
