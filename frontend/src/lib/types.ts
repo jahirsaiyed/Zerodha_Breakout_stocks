@@ -178,3 +178,8 @@ export interface AddToSignalsItem {
 export interface AddToSignalsResult {
   results: AddToSignalsItem[]
 }
+
+export interface InstagramQuote {
+  symbol: string
+  ltp: number
+}

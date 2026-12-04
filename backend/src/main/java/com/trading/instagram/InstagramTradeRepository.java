@@ -11,4 +11,7 @@ public interface InstagramTradeRepository extends JpaRepository<InstagramTrade, 
     @Query("SELECT t FROM InstagramTrade t LEFT JOIN FETCH t.signal " +
            "ORDER BY t.postDateUtc DESC, t.imageIndex ASC, t.id ASC")
     List<InstagramTrade> findAllWithSignal();
+
+    @Query("SELECT DISTINCT t.symbol FROM InstagramTrade t ORDER BY t.symbol")
+    List<String> findDistinctSymbols();
 }

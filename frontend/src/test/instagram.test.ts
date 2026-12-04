@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import {
-  filterAndSort, medianRiskReward, metrics, parseExportFile, timeframes, unaddableReason,
+  diffFromEntryPct, diffTone, filterAndSort, medianRiskReward, metrics, parseExportFile, timeframes, unaddableReason,
 } from '../lib/instagram'
 import { igTrade } from './instagramFixtures'
 
@@ -66,6 +66,24 @@ describe('summary helpers', () => {
     expect(medianRiskReward(trades)).toBe(3)
     expect(medianRiskReward([])).toBeNull()
     expect(timeframes(trades)).toEqual(['D', 'W'])
+  })
+})
+
+describe('diffFromEntryPct', () => {
+  it('is the % above or below entry', () => {
+    expect(diffFromEntryPct(110, 100)).toBeCloseTo(10)
+    expect(diffFromEntryPct(95, 100)).toBeCloseTo(-5)
+  })
+
+  it('is null without a price or entry', () => {
+    expect(diffFromEntryPct(undefined, 100)).toBeNull()
+    expect(diffFromEntryPct(110, null)).toBeNull()
+  })
+
+  it('colours below entry red, near entry amber and past 5% green', () => {
+    expect(diffTone(-1)).toContain('red')
+    expect(diffTone(2)).toContain('amber')
+    expect(diffTone(8)).toContain('emerald')
   })
 })
 

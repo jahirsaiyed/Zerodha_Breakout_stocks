@@ -2,9 +2,9 @@ import { useMemo, useRef, useState } from 'react'
 import type { ChangeEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import api from '../lib/api'
-import type { AddToSignalsResult, InstagramImportResult, InstagramTrade } from '../lib/types'
+import type { AddToSignalsResult, InstagramImportResult, InstagramQuote, InstagramTrade } from '../lib/types'
 import {
-  MAX_IMPORT_BYTES, filterAndSort, fmtLevel, isInSignals, medianRiskReward, parseExportFile,
+  MAX_IMPORT_BYTES, diffFromEntryPct, diffTone, filterAndSort, fmtLevel, isInSignals, medianRiskReward, parseExportFile,
   timeframes, tradeDate, unaddableReason, type InstagramSort,
 } from '../lib/instagram'
 import { Badge } from '../components/Badge'
@@ -22,6 +22,24 @@ const NOTICE_STYLE: Record<Notice['kind'], string> = {
 function apiError(e: unknown, fallback: string): string {
   const msg = (e as { response?: { data?: { error?: string } } })?.response?.data?.error
   return msg || (e instanceof Error && e.message) || fallback
+}
+
+const QUOTES_REFRESH_MS = 60_000
+
+function PriceCell({ ltp, entry, loading }: { ltp: number | undefined; entry: number | null; loading: boolean }) {
+  if (ltp == null) return <span className="text-gray-300">{loading ? '…' : '–'}</span>
+  const diff = diffFromEntryPct(ltp, entry)
+  return (
+    <span className="inline-flex items-center gap-1.5">
+      <span className="font-medium text-gray-800">{fmtLevel(ltp)}</span>
+      {diff != null && (
+        <span className={`rounded px-1.5 py-0.5 text-xs font-medium ${diffTone(diff)}`}
+              title="Current price vs entry">
+          {diff >= 0 ? '+' : ''}{diff.toFixed(1)}%
+        </span>
+      )}
+    </span>
+  )
 }
 
 function SignalCell({ t }: { t: InstagramTrade }) {
@@ -45,6 +63,15 @@ export function InstagramPage() {
     queryFn: () => api.get('/instagram/trades').then(r => r.data.data),
   })
 
+  const { data: quotes = [], isLoading: quotesLoading } = useQuery<InstagramQuote[]>({
+    queryKey: ['instagram-quotes'],
+    queryFn: () => api.get('/instagram/quotes').then(r => r.data.data),
+    enabled: trades.length > 0,
+    staleTime: QUOTES_REFRESH_MS,
+    refetchInterval: QUOTES_REFRESH_MS,
+  })
+  const ltpBySymbol = useMemo(() => new Map(quotes.map(q => [q.symbol, q.ltp])), [quotes])
+
   const rows = useMemo(() => filterAndSort(trades, query, tf, sort), [trades, query, tf, sort])
   const addable = rows.filter(r => unaddableReason(r.t) === null)
   const allVisibleSelected = addable.length > 0 && addable.every(r => selected.has(r.t.id))
@@ -57,6 +84,7 @@ export function InstagramPage() {
     },
     onSuccess: r => {
       qc.invalidateQueries({ queryKey: ['instagram-trades'] })
+      qc.invalidateQueries({ queryKey: ['instagram-quotes'] })
       setNotice({
         kind: 'ok',
         title: `Imported: ${r.added} new, ${r.updated} updated, ${r.unchanged} unchanged`
@@ -193,6 +221,7 @@ export function InstagramPage() {
               <th className="px-3 py-2.5">Symbol</th>
               <th className="px-3 py-2.5">TF</th>
               <th className="px-3 py-2.5 text-right">Entry</th>
+              <th className="px-3 py-2.5 text-right">Current</th>
               <th className="px-3 py-2.5 text-right">Stop</th>
               <th className="px-3 py-2.5 text-right">Target</th>
               <th className="px-3 py-2.5 text-right">Upside</th>
@@ -221,6 +250,9 @@ export function InstagramPage() {
                       : '–'}
                   </td>
                   <td className="px-3 py-2 text-right font-mono text-amber-600">{fmtLevel(t.entryLevel)}</td>
+                  <td className="whitespace-nowrap px-3 py-2 text-right font-mono">
+                    <PriceCell ltp={ltpBySymbol.get(t.symbol)} entry={t.entryLevel} loading={quotesLoading} />
+                  </td>
                   <td className="px-3 py-2 text-right font-mono text-red-600">
                     {fmtLevel(t.stopLoss)}
                     {t.stopLossNote && <span className="ml-1 text-[10px] text-gray-400">{t.stopLossNote}</span>}
