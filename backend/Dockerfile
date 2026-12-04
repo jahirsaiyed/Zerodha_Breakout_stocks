@@ -34,4 +34,7 @@ USER appuser
 
 EXPOSE 9006
 
-ENTRYPOINT ["java", "-jar", "app.jar"]
+# The JVM defaults to a max heap of 25% of container memory (~128 MB on a 512 MB Render
+# instance), which ran out under load. 60% leaves room for metaspace, code cache and threads.
+# On OOM, exit so the platform restarts the service instead of leaving it half-alive.
+ENTRYPOINT ["java", "-XX:MaxRAMPercentage=60", "-XX:+ExitOnOutOfMemoryError", "-jar", "app.jar"]
