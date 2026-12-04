@@ -74,17 +74,17 @@ export function SignalDrawer({
           {!hasPosition && (
             <>
               <button onClick={onTrade}
-                      className="rounded-lg bg-emerald-600 px-3.5 py-2 text-sm font-semibold text-white shadow-sm hover:bg-emerald-500">
+                      className="rounded-lg bg-emerald-fill px-3.5 py-2 text-sm font-semibold text-white shadow-sm hover:bg-emerald-fill-hover">
                 Trade
               </button>
               <button onClick={onRecordManual} title="Record a trade you already placed manually in Zerodha"
-                      className="rounded-lg border border-amber-200 bg-white px-3.5 py-2 text-sm font-medium text-amber-700 hover:bg-amber-50">
+                      className="rounded-lg border border-amber-200 bg-surface px-3.5 py-2 text-sm font-medium text-amber-700 hover:bg-amber-50">
                 Record Manual
               </button>
             </>
           )}
           <button onClick={onEdit}
-                  className="rounded-lg border border-gray-200 px-3.5 py-2 text-sm text-gray-600 hover:border-indigo-200 hover:bg-indigo-50 hover:text-indigo-600">
+                  className="rounded-lg border border-gray-200 px-3.5 py-2 text-sm text-gray-600 hover:border-accent-200 hover:bg-accent-50 hover:text-accent-600">
             Edit
           </button>
           <button onClick={onCancel}

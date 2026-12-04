@@ -22,6 +22,7 @@ import {
 } from '../lib/history'
 import { fmtLevel, fmtSignedPct } from '../lib/levels'
 import { fmtInr, fmtSignedInr, pnlTone } from '../lib/money'
+import { useChartColors } from '../hooks/useThemeColors'
 import { HistoryDrawer } from '../components/history/HistoryDrawer'
 import { PageHeader } from '../components/ui/PageHeader'
 import { SummaryStrip } from '../components/ui/SummaryStrip'
@@ -121,6 +122,7 @@ export function HistoryPage() {
   const stats = useMemo(() => historyStats(positions), [positions])
   const bySource = useMemo(() => statsBySource(positions), [positions])
   const chartData = useMemo(() => cumulativePnl(positions), [positions])
+  const chart = useChartColors()
   const hasHistory = useMemo(() => buildHistoryRows(positions, 'ALL', '', 'newest').length > 0, [positions])
   const openRow = openId == null ? null : rows.find(r => r.pos.id === openId) ?? null
 
@@ -146,7 +148,7 @@ export function HistoryPage() {
       ]} />
 
       {bySource.length > 1 && (
-        <section aria-label="Performance by source" className="mt-6 rounded-xl border border-gray-200 bg-white p-5">
+        <section aria-label="Performance by source" className="mt-6 rounded-xl border border-gray-200 bg-surface p-5">
           <h2 className="mb-3 text-sm font-semibold text-gray-950">Performance by source</h2>
           <div className="grid gap-3 sm:grid-cols-3">
             {bySource.map(s => (
@@ -163,25 +165,25 @@ export function HistoryPage() {
       )}
 
       {chartData.length > 1 && (
-        <section aria-label="Cumulative P&L" className="mt-6 rounded-xl border border-gray-200 bg-white p-5">
+        <section aria-label="Cumulative P&L" className="mt-6 rounded-xl border border-gray-200 bg-surface p-5">
           <h2 className="mb-4 text-sm font-semibold text-gray-950">Cumulative P&L</h2>
           <ResponsiveContainer width="100%" height={200}>
             <AreaChart data={chartData} margin={{ top: 4, right: 4, bottom: 0, left: 0 }}>
               <defs>
                 <linearGradient id="pnlGrad" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="#6366f1" stopOpacity={0.15} />
-                  <stop offset="95%" stopColor="#6366f1" stopOpacity={0} />
+                  <stop offset="5%" stopColor={chart.accent} stopOpacity={0.2} />
+                  <stop offset="95%" stopColor={chart.accent} stopOpacity={0} />
                 </linearGradient>
               </defs>
-              <CartesianGrid strokeDasharray="3 3" stroke="#f3f4f6" />
-              <XAxis dataKey="date" tick={{ fontSize: 11, fill: '#9ca3af' }} />
-              <YAxis tickFormatter={v => `₹${v}`} tick={{ fontSize: 11, fill: '#9ca3af' }} width={70} />
-              <ReferenceLine y={0} stroke="#e5e7eb" />
+              <CartesianGrid strokeDasharray="3 3" stroke={chart.grid} />
+              <XAxis dataKey="date" tick={{ fontSize: 11, fill: chart.axis }} />
+              <YAxis tickFormatter={v => `₹${v}`} tick={{ fontSize: 11, fill: chart.axis }} width={70} />
+              <ReferenceLine y={0} stroke={chart.zeroLine} />
               <Tooltip
                 formatter={(value) => [fmtSignedInr(Number(value)), 'Cumulative P&L']}
-                contentStyle={{ fontSize: 12, borderRadius: 8, border: '1px solid #e5e7eb' }}
+                contentStyle={{ fontSize: 12, borderRadius: 8, border: `1px solid ${chart.tooltipBorder}`, background: chart.tooltipBg }}
               />
-              <Area type="monotone" dataKey="cumPnl" stroke="#6366f1" strokeWidth={2}
+              <Area type="monotone" dataKey="cumPnl" stroke={chart.accent} strokeWidth={2}
                 fill="url(#pnlGrad)" dot={false} activeDot={{ r: 4 }} />
             </AreaChart>
           </ResponsiveContainer>

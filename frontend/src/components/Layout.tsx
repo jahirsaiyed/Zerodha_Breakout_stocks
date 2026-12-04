@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { NavLink, Outlet } from 'react-router-dom'
 import { useAuth } from '../contexts/AuthContext'
 import { MarketStatusBadge } from './MarketStatusBadge'
+import { ThemeModeSwitch } from './theme/ThemeModeSwitch'
 
 function Icon({ d }: { d: string }) {
   return (
@@ -43,7 +44,7 @@ function SidebarContent({ user, logout, onNavClick }: {
       {/* Logo */}
       <div className="flex h-14 items-center border-b border-gray-200 px-5">
         <span className="text-[15px] font-semibold tracking-tight text-gray-950">
-          Breakout<span className="text-indigo-500">.</span>
+          Breakout<span className="text-accent-500">.</span>
         </span>
       </div>
 
@@ -54,7 +55,7 @@ function SidebarContent({ user, logout, onNavClick }: {
             className={({ isActive }) =>
               `flex items-center gap-2.5 rounded-md px-3 py-2 text-sm transition-colors ${
                 isActive
-                  ? 'bg-indigo-50 text-indigo-600 font-medium'
+                  ? 'bg-accent-50 text-accent-600 font-medium'
                   : 'text-gray-500 hover:bg-gray-100 hover:text-gray-900'
               }`
             }>
@@ -68,7 +69,7 @@ function SidebarContent({ user, logout, onNavClick }: {
             className={({ isActive }) =>
               `flex items-center gap-2.5 rounded-md px-3 py-2 text-sm transition-colors ${
                 isActive
-                  ? 'bg-indigo-50 text-indigo-600 font-medium'
+                  ? 'bg-accent-50 text-accent-600 font-medium'
                   : 'text-gray-500 hover:bg-gray-100 hover:text-gray-900'
               }`
             }>
@@ -79,6 +80,9 @@ function SidebarContent({ user, logout, onNavClick }: {
       </nav>
 
       <MarketStatusBadge />
+      <div className="mx-3 mb-3">
+        <ThemeModeSwitch compact />
+      </div>
 
       {/* User footer */}
       <div className="border-t border-gray-200 px-4 py-3">
@@ -106,7 +110,7 @@ export function Layout() {
   return (
     <div className="flex h-screen overflow-hidden bg-gray-50">
       {/* Desktop sidebar */}
-      <aside className="hidden md:flex w-60 flex-shrink-0 flex-col border-r border-gray-200 bg-white">
+      <aside className="hidden md:flex w-60 flex-shrink-0 flex-col border-r border-gray-200 bg-surface">
         <SidebarContent user={user} logout={logout} />
       </aside>
 
@@ -119,7 +123,7 @@ export function Layout() {
       )}
 
       {/* Mobile drawer */}
-      <aside className={`fixed inset-y-0 left-0 z-50 flex w-64 flex-col border-r border-gray-200 bg-white
+      <aside className={`fixed inset-y-0 left-0 z-50 flex w-64 flex-col border-r border-gray-200 bg-surface
         transform transition-transform duration-200 ease-in-out md:hidden
         ${mobileOpen ? 'translate-x-0' : '-translate-x-full'}`}>
         <SidebarContent user={user} logout={handleLogout} onNavClick={() => setMobileOpen(false)} />
@@ -128,7 +132,7 @@ export function Layout() {
       {/* Main */}
       <div className="flex flex-1 flex-col overflow-hidden">
         {/* Mobile top bar */}
-        <header className="flex h-14 items-center gap-3 border-b border-gray-200 bg-white px-4 md:hidden">
+        <header className="flex h-14 items-center gap-3 border-b border-gray-200 bg-surface px-4 md:hidden">
           <button
             onClick={() => setMobileOpen(true)}
             className="rounded-md p-1.5 text-gray-500 hover:bg-gray-100 hover:text-gray-900"
@@ -141,7 +145,7 @@ export function Layout() {
             </svg>
           </button>
           <span className="text-[15px] font-semibold tracking-tight text-gray-950">
-            Breakout<span className="text-indigo-500">.</span>
+            Breakout<span className="text-accent-500">.</span>
           </span>
         </header>
 

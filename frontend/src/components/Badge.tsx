@@ -6,7 +6,7 @@ const styles: Record<Variant, string> = {
   yellow: 'bg-amber-50 text-amber-700 ring-amber-600/20',
   blue:   'bg-blue-50 text-blue-700 ring-blue-600/20',
   gray:   'bg-gray-100 text-gray-600 ring-gray-500/20',
-  indigo: 'bg-indigo-50 text-indigo-700 ring-indigo-600/20',
+  indigo: 'bg-accent-50 text-accent-700 ring-accent-600/20',
 }
 
 export function Badge({ label, variant }: { label: string; variant: Variant }) {

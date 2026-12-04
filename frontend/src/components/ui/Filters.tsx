@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 
 interface Option<T extends string> { value: T; label: string }
 
-const FIELD = 'rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-sm focus:border-indigo-400 focus:outline-none focus:ring-2 focus:ring-indigo-100'
+const FIELD = 'rounded-lg border border-gray-200 bg-surface px-3 py-1.5 text-sm focus:border-accent-400 focus:outline-none focus:ring-2 focus:ring-accent-100'
 
 /** Search box at the start of a filter bar. */
 export function SearchInput({ value, onChange, placeholder = 'Search symbol…' }: {

@@ -26,9 +26,9 @@ export function RiskLadder({ stop, entry, target, mark = null }: RiskLadderProps
       {track}
       <div className="absolute top-1/2 h-1.5 -translate-y-1/2 rounded-l-sm bg-red-400/80"
            style={{ left: `${Math.min(s, e)}%`, width: `${Math.abs(e - s)}%` }} />
-      <div className="absolute top-1/2 h-1.5 -translate-y-1/2 rounded-r-sm bg-emerald-500/80"
+      <div className="absolute top-1/2 h-1.5 -translate-y-1/2 rounded-r-sm bg-emerald-fill/80"
            style={{ left: `${Math.min(e, g)}%`, width: `${Math.abs(g - e)}%` }} />
-      <div className="absolute top-0 h-3 w-0.5 -translate-x-1/2 bg-amber-500" style={{ left: `${e}%` }} />
+      <div className="absolute top-0 h-3 w-0.5 -translate-x-1/2 bg-amber-fill" style={{ left: `${e}%` }} />
       {mark != null && (
         <div data-testid="ladder-mark"
              className="absolute top-1/2 h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white bg-gray-900 shadow"

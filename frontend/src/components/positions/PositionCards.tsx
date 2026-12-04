@@ -13,7 +13,7 @@ export function PositionCards({ rows, onOpen }: { rows: PositionRow[]; onOpen: (
       {rows.map(row => (
         <li key={row.pos.id}>
           <button type="button" onClick={() => onOpen(row.pos.id)}
-                  className="w-full px-4 py-3 text-left transition-colors hover:bg-indigo-50/40 focus:bg-indigo-50/60 focus:outline-none">
+                  className="w-full px-4 py-3 text-left transition-colors hover:bg-accent-50/40 focus:bg-accent-50/60 focus:outline-none">
             <div className="flex items-center justify-between gap-3">
               <span className="flex items-center gap-2">
                 <span className="font-semibold text-gray-900">{row.pos.symbol}</span>

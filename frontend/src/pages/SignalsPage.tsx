@@ -49,7 +49,7 @@ const SORT_OPTIONS: { value: SignalSort; label: string }[] = [
   { value: 'symbol', label: 'Symbol A–Z' },
 ]
 
-const selectCls = 'rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-sm'
+const selectCls = 'rounded-lg border border-gray-200 bg-surface px-3 py-1.5 text-sm'
 const thCls = 'whitespace-nowrap px-3 py-2.5'
 
 export function SignalsPage() {
@@ -218,13 +218,13 @@ export function SignalsPage() {
         </div>
         <div className="flex gap-2">
           <button onClick={() => syncNow.mutate()} disabled={syncNow.isPending}
-                  className="rounded-lg border border-gray-200 bg-white px-3.5 py-2 text-sm font-medium text-gray-700
+                  className="rounded-lg border border-gray-200 bg-surface px-3.5 py-2 text-sm font-medium text-gray-700
                              shadow-sm transition-colors hover:border-gray-300 hover:bg-gray-50 disabled:opacity-60">
             {syncNow.isPending ? 'Syncing…' : 'Sync Now'}
           </button>
           <button onClick={() => setShowForm(v => !v)}
-                  className="rounded-lg bg-indigo-600 px-3.5 py-2 text-sm font-semibold text-white shadow-sm
-                             transition-colors hover:bg-indigo-500 active:translate-y-px">
+                  className="rounded-lg bg-accent-fill px-3.5 py-2 text-sm font-semibold text-white shadow-sm
+                             transition-colors hover:bg-accent-fill-hover active:translate-y-px">
             {showForm ? 'Cancel' : '+ Add Signal'}
           </button>
         </div>
@@ -233,7 +233,7 @@ export function SignalsPage() {
       {notice && <NoticeBanner notice={notice} onDismiss={() => setNotice(null)} />}
 
       {showForm && (
-        <section aria-label="New signal" className="mt-4 rounded-xl border border-indigo-100 bg-indigo-50/40 p-5">
+        <section aria-label="New signal" className="mt-4 rounded-xl border border-accent-100 bg-accent-50/40 p-5">
           <h2 className="mb-4 text-sm font-semibold text-gray-900">New Signal</h2>
           <form onSubmit={handleSubmit} className="grid grid-cols-2 gap-4 lg:grid-cols-6">
             {[
@@ -250,23 +250,23 @@ export function SignalsPage() {
                   onChange={e => setForm(f => ({ ...f, [name]: e.target.value }))}
                   placeholder={placeholder}
                   required={name !== 'notes'}
-                  className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm
-                             focus:border-indigo-400 focus:outline-none focus:ring-2 focus:ring-indigo-100" />
+                  className="w-full rounded-lg border border-gray-200 bg-surface px-3 py-2 text-sm
+                             focus:border-accent-400 focus:outline-none focus:ring-2 focus:ring-accent-100" />
               </div>
             ))}
             <div>
               <label className="mb-1 block text-xs font-medium text-gray-600">SL Basis</label>
               <select value={form.closingBasis} required
                 onChange={e => setForm(f => ({ ...f, closingBasis: e.target.value as StopLossBasis }))}
-                className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm
-                           focus:border-indigo-400 focus:outline-none focus:ring-2 focus:ring-indigo-100">
+                className="w-full rounded-lg border border-gray-200 bg-surface px-3 py-2 text-sm
+                           focus:border-accent-400 focus:outline-none focus:ring-2 focus:ring-accent-100">
                 {BASIS_OPTIONS.map(b => <option key={b} value={b}>{b}</option>)}
               </select>
             </div>
             <div className="col-span-2 flex items-end gap-2 lg:col-span-6">
               {formError && <p className="text-xs text-red-600">{formError}</p>}
               <button type="submit" disabled={create.isPending}
-                className="rounded-lg bg-indigo-600 px-3.5 py-2 text-sm font-semibold text-white hover:bg-indigo-500 disabled:opacity-60">
+                className="rounded-lg bg-accent-fill px-3.5 py-2 text-sm font-semibold text-white hover:bg-accent-fill-hover disabled:opacity-60">
                 {create.isPending ? 'Adding…' : 'Add Signal'}
               </button>
             </div>
@@ -284,7 +284,7 @@ export function SignalsPage() {
       <section aria-label="Filters" className="mt-4 flex flex-wrap items-center gap-2">
         <input type="search" value={filters.query} onChange={e => setFilter('query', e.target.value)}
                aria-label="Search" placeholder="Search symbol or note…"
-               className="w-64 rounded-lg border border-gray-200 px-3 py-1.5 text-sm focus:border-indigo-400 focus:outline-none focus:ring-2 focus:ring-indigo-100" />
+               className="w-64 rounded-lg border border-gray-200 px-3 py-1.5 text-sm focus:border-accent-400 focus:outline-none focus:ring-2 focus:ring-accent-100" />
         <select aria-label="Status" value={filters.status} className={selectCls}
                 onChange={e => setFilter('status', e.target.value as StatusFilter)}>
           {STATUS_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
@@ -308,7 +308,7 @@ export function SignalsPage() {
         </div>
       </section>
 
-      <div className="mt-4 max-h-[70vh] overflow-auto rounded-xl border border-gray-200 bg-white">
+      <div className="mt-4 max-h-[70vh] overflow-auto rounded-xl border border-gray-200 bg-surface">
         {isPhone ? <SignalCards rows={rows} onOpen={setOpenId} /> : (
         <table className="min-w-full text-sm">
           <thead className="sticky top-0 z-10 border-b border-gray-200 bg-gray-50 text-left text-xs font-medium uppercase tracking-wide text-gray-500">
@@ -336,7 +336,7 @@ export function SignalsPage() {
 
               if (isEditing && editState) {
                 return (
-                  <tr key={sig.id} className="bg-indigo-50/40">
+                  <tr key={sig.id} className="bg-accent-50/40">
                     <td className="px-3 py-2 text-gray-300">—</td>
                     <td className="px-3 py-2 font-semibold text-gray-900">{sig.symbol}</td>
                     {cells}
@@ -346,7 +346,7 @@ export function SignalsPage() {
                         {editError && <p className="text-xs text-red-600">{editError}</p>}
                         <div className="flex gap-2">
                           <button onClick={() => update.mutate(editState)} disabled={update.isPending}
-                                  className="rounded-md bg-indigo-600 px-3 py-1 text-xs font-medium text-white hover:bg-indigo-500 disabled:opacity-60">
+                                  className="rounded-md bg-accent-fill px-3 py-1 text-xs font-medium text-white hover:bg-accent-fill-hover disabled:opacity-60">
                             {update.isPending ? 'Saving…' : 'Save'}
                           </button>
                           <button onClick={() => setEditState(null)}
@@ -364,11 +364,11 @@ export function SignalsPage() {
               return (
                 <tr key={sig.id} tabIndex={0} onClick={() => setOpenId(sig.id)}
                     onKeyDown={e => { if (e.key === 'Enter' && e.target === e.currentTarget) setOpenId(sig.id) }}
-                    className={`cursor-pointer transition-colors hover:bg-indigo-50/40 focus:bg-indigo-50/60 focus:outline-none ${
+                    className={`cursor-pointer transition-colors hover:bg-accent-50/40 focus:bg-accent-50/60 focus:outline-none ${
                       active ? '' : 'opacity-60'}`}>
                   <td className="px-3 py-2.5">
                     {active && quote?.rank != null
-                      ? <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-indigo-100 text-xs font-semibold text-indigo-600">{quote.rank}</span>
+                      ? <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-accent-100 text-xs font-semibold text-accent-600">{quote.rank}</span>
                       : <span className="text-gray-300">—</span>}
                   </td>
                   <td className="px-3 py-2.5">
@@ -389,17 +389,17 @@ export function SignalsPage() {
                             </button>
                             <button onClick={() => setManualSignal(sig)}
                                     title="Record a trade you already placed manually in Zerodha"
-                                    className="rounded-md border border-amber-200 bg-white px-2.5 py-1 text-xs font-medium text-amber-700 hover:border-amber-300 hover:bg-amber-50">
+                                    className="rounded-md border border-amber-200 bg-surface px-2.5 py-1 text-xs font-medium text-amber-700 hover:border-amber-300 hover:bg-amber-50">
                               Record Manual
                             </button>
                           </>
                         ) : (
-                          <span className="rounded-md border border-indigo-100 bg-indigo-50 px-2.5 py-1 text-xs font-medium text-indigo-600">
+                          <span className="rounded-md border border-accent-100 bg-accent-50 px-2.5 py-1 text-xs font-medium text-accent-600">
                             Ordered
                           </span>
                         )}
                         <button onClick={() => startEdit(sig)}
-                                className="rounded-md border border-gray-200 px-2.5 py-1 text-xs text-gray-500 hover:border-indigo-200 hover:bg-indigo-50 hover:text-indigo-600">
+                                className="rounded-md border border-gray-200 px-2.5 py-1 text-xs text-gray-500 hover:border-accent-200 hover:bg-accent-50 hover:text-accent-600">
                           Edit
                         </button>
                         <button onClick={() => cancelSignal.mutate(sig.id)}

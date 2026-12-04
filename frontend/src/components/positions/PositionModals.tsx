@@ -13,7 +13,7 @@ const EMPTY_MANUAL_TRADE = {
   quantity: '', avgPrice: '',
 }
 
-const inputCls = 'w-full rounded-md border border-gray-200 px-3 py-2 text-sm focus:border-indigo-400 focus:outline-none focus:ring-1 focus:ring-indigo-400'
+const inputCls = 'w-full rounded-md border border-gray-200 px-3 py-2 text-sm focus:border-accent-400 focus:outline-none focus:ring-1 focus:ring-accent-400'
 const amberInputCls = 'w-full rounded-md border border-gray-200 px-3 py-2 text-sm focus:border-amber-400 focus:outline-none focus:ring-1 focus:ring-amber-400'
 
 // ── Confirm Fill Modal ──────────────────────────────────────────────────────
@@ -45,7 +45,7 @@ export function ConfirmFillModal({ position, onClose, onSuccess }: ConfirmFillMo
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
          onClick={e => { if (e.target === e.currentTarget) onClose() }}>
-      <div className="w-full max-w-md rounded-2xl border border-gray-200 bg-white shadow-xl">
+      <div className="w-full max-w-md rounded-2xl border border-gray-200 bg-surface shadow-xl">
 
         {/* Header */}
         <div className="flex items-center justify-between border-b border-gray-100 px-6 py-4">
@@ -102,8 +102,8 @@ export function ConfirmFillModal({ position, onClose, onSuccess }: ConfirmFillMo
           <button
             onClick={() => confirmFill.mutate()}
             disabled={!qtyValid || !priceValid || confirmFill.isPending}
-            className="rounded-lg bg-indigo-500 px-4 py-2 text-sm font-medium text-white
-                       hover:bg-indigo-600 disabled:cursor-not-allowed disabled:opacity-50">
+            className="rounded-lg bg-accent-fill px-4 py-2 text-sm font-medium text-white
+                       hover:bg-accent-fill-hover disabled:cursor-not-allowed disabled:opacity-50">
             {confirmFill.isPending ? 'Confirming…' : 'Confirm Fill'}
           </button>
         </div>
@@ -156,7 +156,7 @@ export function RecordManualTradeModal({ onClose, onSuccess }: RecordManualTrade
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
          onClick={e => { if (e.target === e.currentTarget) onClose() }}>
-      <div className="w-full max-w-lg rounded-2xl border border-amber-200 bg-white shadow-xl">
+      <div className="w-full max-w-lg rounded-2xl border border-amber-200 bg-surface shadow-xl">
 
         {/* Header */}
         <div className="flex items-center justify-between border-b border-gray-100 px-6 py-4">
@@ -238,8 +238,8 @@ export function RecordManualTradeModal({ onClose, onSuccess }: RecordManualTrade
               Cancel
             </button>
             <button type="submit" disabled={record.isPending}
-              className="rounded-lg bg-amber-500 px-4 py-2 text-sm font-medium text-white
-                         hover:bg-amber-600 disabled:cursor-not-allowed disabled:opacity-50">
+              className="rounded-lg bg-amber-fill px-4 py-2 text-sm font-medium text-white
+                         hover:bg-amber-fill-hover disabled:cursor-not-allowed disabled:opacity-50">
               {record.isPending ? 'Recording…' : 'Record Trade'}
             </button>
           </div>
@@ -293,7 +293,7 @@ export function AdjustQuantityModal({ position, onClose, onSuccess }: AdjustQuan
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
          onClick={e => { if (e.target === e.currentTarget) onClose() }}>
-      <div className="w-full max-w-md rounded-2xl border border-gray-200 bg-white shadow-xl">
+      <div className="w-full max-w-md rounded-2xl border border-gray-200 bg-surface shadow-xl">
 
         {/* Header */}
         <div className="flex items-center justify-between border-b border-gray-100 px-6 py-4">
@@ -400,7 +400,7 @@ export function AdjustQuantityModal({ position, onClose, onSuccess }: AdjustQuan
             disabled={!canSubmit}
             className={`rounded-lg px-4 py-2 text-sm font-medium text-white transition-colors
                        disabled:cursor-not-allowed disabled:opacity-50 ${
-              direction === 'ADD' ? 'bg-emerald-500 hover:bg-emerald-600' : 'bg-red-500 hover:bg-red-600'}`}>
+              direction === 'ADD' ? 'bg-emerald-fill hover:bg-emerald-fill-hover' : 'bg-red-fill hover:bg-red-fill-hover'}`}>
             {adjust.isPending ? 'Submitting…' : direction === 'ADD' ? 'Add Quantity' : 'Remove Quantity'}
           </button>
         </div>
@@ -450,7 +450,7 @@ export function CloseModal({ position, onClose, onSuccess }: CloseModalProps) {
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
          onClick={e => { if (e.target === e.currentTarget) onClose() }}>
-      <div className="w-full max-w-md rounded-2xl border border-gray-200 bg-white shadow-xl">
+      <div className="w-full max-w-md rounded-2xl border border-gray-200 bg-surface shadow-xl">
 
         {/* Header */}
         <div className="flex items-center justify-between border-b border-gray-100 px-6 py-4">
@@ -540,8 +540,8 @@ export function CloseModal({ position, onClose, onSuccess }: CloseModalProps) {
           <button
             onClick={() => close.mutate()}
             disabled={!canSubmit}
-            className="rounded-lg bg-red-500 px-4 py-2 text-sm font-medium text-white transition-colors
-                       hover:bg-red-600 disabled:cursor-not-allowed disabled:opacity-50">
+            className="rounded-lg bg-red-fill px-4 py-2 text-sm font-medium text-white transition-colors
+                       hover:bg-red-fill-hover disabled:cursor-not-allowed disabled:opacity-50">
             {close.isPending ? 'Closing…' : 'Close Position'}
           </button>
         </div>

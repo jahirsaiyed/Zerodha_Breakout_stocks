@@ -142,15 +142,15 @@ export function InstagramPage() {
           <input ref={fileInput} type="file" accept="application/json,.json" className="hidden"
                  onChange={onFile} data-testid="import-file" />
           <button onClick={() => fileInput.current?.click()} disabled={importFile.isPending}
-                  className="rounded-lg border border-gray-200 bg-white px-3.5 py-2 text-sm font-medium text-gray-700
+                  className="rounded-lg border border-gray-200 bg-surface px-3.5 py-2 text-sm font-medium text-gray-700
                              shadow-sm transition-colors hover:border-gray-300 hover:bg-gray-50 disabled:opacity-60">
             {importFile.isPending ? 'Importing…' : 'Import export file'}
           </button>
           <button onClick={() => addToSignals.mutate(selectedIds)}
                   disabled={!selectedIds.length || addToSignals.isPending}
-                  className="rounded-lg bg-indigo-600 px-3.5 py-2 text-sm font-semibold text-white shadow-sm
-                             transition-colors hover:bg-indigo-500 active:translate-y-px
-                             disabled:cursor-not-allowed disabled:bg-indigo-300">
+                  className="rounded-lg bg-accent-fill px-3.5 py-2 text-sm font-semibold text-white shadow-sm
+                             transition-colors hover:bg-accent-fill-hover active:translate-y-px
+                             disabled:cursor-not-allowed disabled:bg-accent-300">
             {addToSignals.isPending ? 'Adding…' : selectedIds.length ? `Add ${selectedIds.length} to signals` : 'Add to signals'}
           </button>
         </div>
@@ -168,7 +168,7 @@ export function InstagramPage() {
       <section aria-label="Filters" className="mt-4 flex flex-wrap gap-2">
         <input type="search" value={query} onChange={e => setQuery(e.target.value)} aria-label="Search"
                placeholder="Search symbol or note…"
-               className="w-64 rounded-lg border border-gray-200 px-3 py-1.5 text-sm focus:border-indigo-400 focus:outline-none focus:ring-2 focus:ring-indigo-100" />
+               className="w-64 rounded-lg border border-gray-200 px-3 py-1.5 text-sm focus:border-accent-400 focus:outline-none focus:ring-2 focus:ring-accent-100" />
         <select value={tf} onChange={e => setTf(e.target.value)} aria-label="Timeframe"
                 className="rounded-lg border border-gray-200 px-3 py-1.5 text-sm">
           <option value="">All timeframes</option>
@@ -183,7 +183,7 @@ export function InstagramPage() {
         </select>
       </section>
 
-      <div className="mt-4 overflow-x-auto rounded-xl border border-gray-200 bg-white">
+      <div className="mt-4 overflow-x-auto rounded-xl border border-gray-200 bg-surface">
         <table className="min-w-full text-sm">
           <thead className="border-b border-gray-200 bg-gray-50 text-left text-xs font-medium uppercase tracking-wide text-gray-500">
             <tr>
@@ -210,8 +210,8 @@ export function InstagramPage() {
               return (
                 <tr key={t.id} tabIndex={0} onClick={() => setOpen(t)}
                     onKeyDown={e => { if (e.key === 'Enter') setOpen(t) }}
-                    className={`cursor-pointer transition-colors hover:bg-indigo-50/40 focus:bg-indigo-50/60 focus:outline-none ${
-                      selected.has(t.id) ? 'bg-indigo-50/60' : ''}`}>
+                    className={`cursor-pointer transition-colors hover:bg-accent-50/40 focus:bg-accent-50/60 focus:outline-none ${
+                      selected.has(t.id) ? 'bg-accent-50/60' : ''}`}>
                   <td className="px-3 py-2" onClick={e => e.stopPropagation()}>
                     <input type="checkbox" aria-label={`Select ${t.symbol}`} title={reason ?? 'Select to add to signals'}
                            checked={selected.has(t.id)} disabled={reason !== null} onChange={() => toggle(t.id)} />
