@@ -55,8 +55,9 @@ public class PortfolioDbService {
     }
 
     @Transactional(readOnly = true)
-    public List<Signal> getCandidateSignals(Long userId, Set<String> occupiedSymbols) {
+    public List<Signal> getCandidateSignals(Long userId, Set<String> occupiedSymbols, boolean includeInstagram) {
         return signalRepository.findByStatus(SignalStatus.ACTIVE).stream()
+                .filter(s -> includeInstagram || s.getSource() != SignalSource.INSTAGRAM)
                 .filter(s -> !occupiedSymbols.contains(s.getSymbol()))
                 .filter(s -> !positionRepository.existsByUserIdAndSignalIdAndStatusIn(
                         userId, s.getId(), ACTIVE_STATUSES))
@@ -189,12 +190,26 @@ public class PortfolioDbService {
 
     @Transactional
     public void markPositionCancelled(Long positionId) {
+        markPositionCancelled(positionId, null);
+    }
+
+    /** Cancels the position and its entry order, keeping the broker's reason on the order when given. */
+    @Transactional
+    public void markPositionCancelled(Long positionId, String reason) {
         Position position = positionRepository.findById(positionId).orElseThrow();
         position.setStatus(PositionStatus.CANCELLED);
         positionRepository.save(position);
 
         orderRepository.findFirstByPositionIdAndType(positionId, OrderType.ENTRY)
-                .ifPresent(o -> { o.setStatus(OrderStatus.CANCELLED); orderRepository.save(o); });
+                .ifPresent(o -> {
+                    o.setStatus(OrderStatus.CANCELLED);
+                    if (reason != null) o.setStatusMessage(truncate(reason, 500));
+                    orderRepository.save(o);
+                });
+    }
+
+    private static String truncate(String s, int max) {
+        return s.length() <= max ? s : s.substring(0, max);
     }
 
     @Transactional
@@ -288,10 +303,12 @@ public class PortfolioDbService {
     }
 
     @Transactional
-    public void closePosition(Long positionId, PositionStatus closeStatus, BigDecimal realisedPnl) {
+    public void closePosition(Long positionId, PositionStatus closeStatus, BigDecimal realisedPnl,
+                              BigDecimal exitPrice) {
         Position position = positionRepository.findById(positionId).orElseThrow();
         position.setStatus(closeStatus);
         position.setRealisedPnl(realisedPnl);
+        position.setExitPrice(exitPrice);
         position.setClosedAt(LocalDateTime.now());
         positionRepository.save(position);
     }

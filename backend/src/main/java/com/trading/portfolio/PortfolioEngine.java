@@ -96,7 +96,8 @@ public class PortfolioEngine {
             return;
         }
 
-        List<Signal> candidates = db.getCandidateSignals(userId, occupiedSymbols);
+        List<Signal> candidates = db.getCandidateSignals(userId, occupiedSymbols,
+                !Boolean.FALSE.equals(config.getAutoTradeInstagram()));
         log.info("[TRADE] user={} occupiedSymbols={} candidates={}", userId, occupiedSymbols.size(), candidates.size());
         if (candidates.isEmpty()) {
             log.info("[TRADE] user={} no candidates — skipping", userId);
@@ -414,7 +415,7 @@ public class PortfolioEngine {
         if (detail.isFullyFilled() || detail.isPartiallyFilled()) {
             handleFill(config, broker, pos, detail);
         } else if (detail.isFailed()) {
-            db.markPositionCancelled(pos.getId());
+            db.markPositionCancelled(pos.getId(), detail.statusMessage());
             events.publishEvent(new OrderCancelledEvent(pos.getId(), pos.getSymbol(), orderId, detail.status().name()));
             log.info("[FILL] CANCELLED pos={} symbol={} order={} status={}", pos.getId(), pos.getSymbol(), orderId, detail.status());
         } else {
@@ -543,7 +544,7 @@ public class PortfolioEngine {
             BigDecimal pnl = fillPrice.subtract(pos.getAvgEntryPrice())
                     .multiply(BigDecimal.valueOf(soldQty))
                     .setScale(2, RoundingMode.HALF_UP);
-            db.closePosition(pos.getId(), PositionStatus.CLOSED_TARGET, pnl);
+            db.closePosition(pos.getId(), PositionStatus.CLOSED_TARGET, pnl, fillPrice);
             events.publishEvent(new PositionClosedEvent(pos.getId(), pos.getSymbol(), PositionStatus.CLOSED_TARGET, pnl));
             log.info("[GTT] CLOSED_TARGET (full) pos={} symbol={} pnl={}", pos.getId(), pos.getSymbol(), pnl);
             return;
@@ -663,7 +664,7 @@ public class PortfolioEngine {
         BigDecimal pnl = ltp.subtract(pos.getAvgEntryPrice())
                 .multiply(BigDecimal.valueOf(pos.getQuantity()))
                 .setScale(2, RoundingMode.HALF_UP);
-        db.closePosition(pos.getId(), PositionStatus.CLOSED_SL, pnl);
+        db.closePosition(pos.getId(), PositionStatus.CLOSED_SL, pnl, ltp);
         events.publishEvent(new PositionClosedEvent(pos.getId(), pos.getSymbol(), PositionStatus.CLOSED_SL, pnl));
         log.info("[SL-{}] CLOSED pos={} symbol={} pnl={}", basis, pos.getId(), pos.getSymbol(), pnl);
     }
@@ -783,7 +784,7 @@ public class PortfolioEngine {
         log.info("[MANUAL] market sell placed pos={} symbol={} qty={} order={}",
                 positionId, pos.getSymbol(), pos.getQuantity(), sellOrderId);
 
-        db.closePosition(positionId, PositionStatus.CLOSED_MANUAL, null);
+        db.closePosition(positionId, PositionStatus.CLOSED_MANUAL, null, null);
         events.publishEvent(new PositionClosedEvent(positionId, pos.getSymbol(),
                 PositionStatus.CLOSED_MANUAL, null));
         log.info("[MANUAL] DONE pos={} symbol={}", positionId, pos.getSymbol());
@@ -813,7 +814,7 @@ public class PortfolioEngine {
 
         BigDecimal realisedPnl = exitPrice.subtract(pos.getAvgEntryPrice())
                 .multiply(BigDecimal.valueOf(pos.getQuantity()));
-        db.closePosition(positionId, PositionStatus.CLOSED_MANUAL, realisedPnl);
+        db.closePosition(positionId, PositionStatus.CLOSED_MANUAL, realisedPnl, exitPrice);
         events.publishEvent(new PositionClosedEvent(positionId, pos.getSymbol(),
                 PositionStatus.CLOSED_MANUAL, realisedPnl));
         log.info("[MANUAL] DONE (record) pos={} symbol={} pnl={}", positionId, pos.getSymbol(), realisedPnl);

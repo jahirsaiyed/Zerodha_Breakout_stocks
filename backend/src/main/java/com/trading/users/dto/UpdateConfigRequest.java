@@ -16,5 +16,7 @@ public record UpdateConfigRequest(
     Boolean tradingPaused,
     Boolean syncPaused,
     Boolean partialProfitBookingEnabled,
-    @DecimalMin("1") @DecimalMax("99") BigDecimal partialProfitBookingPercent
+    @DecimalMin("1") @DecimalMax("99") BigDecimal partialProfitBookingPercent,
+    Boolean autoTradeInstagram,
+    Boolean nearStopAlertsEnabled
 ) {}

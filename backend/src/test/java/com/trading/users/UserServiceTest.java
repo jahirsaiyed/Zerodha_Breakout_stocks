@@ -104,7 +104,7 @@ class UserServiceTest {
         UpdateConfigRequest req = new UpdateConfigRequest(
                 null, null, null, null, null, null,
                 null, null, null, null,
-                false, BigDecimal.valueOf(30));
+                false, BigDecimal.valueOf(30), null, null);
 
         UserConfigResponse response = userService.updateConfig("alice@test.com", req);
 
@@ -122,11 +122,19 @@ class UserServiceTest {
         UpdateConfigRequest req = new UpdateConfigRequest(
                 null, null, null, null, null, null,
                 null, null, null, null,
-                null, null);
+                null, null, null, null);
 
         UserConfigResponse response = userService.updateConfig("alice@test.com", req);
 
         assertThat(response.partialProfitBookingEnabled()).isTrue();
         assertThat(response.partialProfitBookingPercent()).isEqualByComparingTo(BigDecimal.valueOf(50));
+    }
+
+    @Test
+    void newConfig_autoTradesInstagramSignalsAndSendsNearStopAlertsByDefault() {
+        UserConfig cfg = UserConfig.builder().build();
+
+        assertThat(cfg.getAutoTradeInstagram()).isTrue();
+        assertThat(cfg.getNearStopAlertsEnabled()).isTrue();
     }
 }

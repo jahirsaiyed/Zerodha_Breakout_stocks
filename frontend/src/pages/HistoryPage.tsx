@@ -17,7 +17,8 @@ import {
   type HistoryColumnKey,
 } from '../lib/historyColumns'
 import {
-  buildHistoryRows, historyStats, type HistoryRow, type HistorySort, type OutcomeFilter,
+  buildHistoryRows, fmtR, historyCsv, historyStats, statsBySource,
+  type HistoryRow, type HistorySort, type OutcomeFilter,
 } from '../lib/history'
 import { fmtLevel, fmtSignedPct } from '../lib/levels'
 import { fmtInr, fmtSignedInr, pnlTone } from '../lib/money'
@@ -25,10 +26,11 @@ import { HistoryDrawer } from '../components/history/HistoryDrawer'
 import { PageHeader } from '../components/ui/PageHeader'
 import { SummaryStrip } from '../components/ui/SummaryStrip'
 import { FilterBar, FilterSelect, SearchInput } from '../components/ui/Filters'
-import { EMPTY, LEVEL_TONE, PAGE, ROW_CLICKABLE, TABLE_WRAP, TD, TH, THEAD } from '../components/ui/styles'
+import { SOURCE_BADGE } from '../components/signals/sourceBadge'
+import { BTN_SECONDARY, EMPTY, LEVEL_TONE, PAGE, ROW_CLICKABLE, TABLE_WRAP, TD, TH, THEAD } from '../components/ui/styles'
 
 const HISTORY_COLUMN_OPTIONS = DEFAULT_HISTORY_COLUMNS.map(key => ({ key, label: HISTORY_COLUMN_LABELS[key] }))
-const NUMERIC = new Set<HistoryColumnKey>(['qty', 'avgEntry', 'pnl', 'returnPct', 'held'])
+const NUMERIC = new Set<HistoryColumnKey>(['qty', 'avgEntry', 'exit', 'pnl', 'returnPct', 'rMultiple', 'held'])
 
 const OUTCOME_OPTIONS: { value: OutcomeFilter; label: string }[] = [
   { value: 'ALL', label: 'All outcomes' },
@@ -46,10 +48,27 @@ const SORT_OPTIONS: { value: HistorySort; label: string }[] = [
 
 const dash = <span className="text-gray-300">—</span>
 
+/** Saves the given text as a file through a temporary download link. */
+function downloadText(filename: string, text: string, type: string) {
+  const url = URL.createObjectURL(new Blob([text], { type }))
+  const a = document.createElement('a')
+  a.href = url
+  a.download = filename
+  a.click()
+  URL.revokeObjectURL(url)
+}
+
 const COLUMN_CELLS: Record<HistoryColumnKey, (r: HistoryRow) => ReactNode> = {
   qty: r => <span className="font-mono">{r.pos.quantity}</span>,
   avgEntry: r => r.pos.avgEntryPrice == null ? dash
     : <span className={`font-mono ${LEVEL_TONE.entry}`}>{fmtLevel(r.pos.avgEntryPrice)}</span>,
+  exit: r => r.pos.exitPrice == null ? dash
+    : <span className="font-mono text-gray-700">{fmtLevel(r.pos.exitPrice)}</span>,
+  rMultiple: r => r.rMultiple == null ? dash
+    : <span className={`font-mono text-xs ${pnlTone(r.rMultiple)}`}>{fmtR(r.rMultiple)}</span>,
+  source: r => r.pos.signalSource
+    ? <Badge label={SOURCE_BADGE[r.pos.signalSource].label} variant={SOURCE_BADGE[r.pos.signalSource].variant} />
+    : dash,
   pnl: r => r.pos.realisedPnl == null ? dash
     : <span className={`font-mono font-medium ${pnlTone(r.pos.realisedPnl)}`}>{fmtSignedInr(r.pos.realisedPnl)}</span>,
   returnPct: r => r.returnPct == null ? dash
@@ -100,6 +119,7 @@ export function HistoryPage() {
 
   const rows = useMemo(() => buildHistoryRows(positions, outcome, query, sort), [positions, outcome, query, sort])
   const stats = useMemo(() => historyStats(positions), [positions])
+  const bySource = useMemo(() => statsBySource(positions), [positions])
   const chartData = useMemo(() => cumulativePnl(positions), [positions])
   const hasHistory = useMemo(() => buildHistoryRows(positions, 'ALL', '', 'newest').length > 0, [positions])
   const openRow = openId == null ? null : rows.find(r => r.pos.id === openId) ?? null
@@ -112,7 +132,7 @@ export function HistoryPage() {
         { label: 'Realised P&L', value: fmtSignedInr(stats.realisedPnl), tone: pnlTone(stats.realisedPnl) },
         {
           label: 'Win rate', value: stats.winRate == null ? '–' : `${stats.winRate}%`,
-          hint: `${stats.wins} target · ${stats.losses} stop`,
+          hint: `${stats.wins} profitable · ${stats.losses} losing`,
         },
         {
           label: 'Avg win / loss',
@@ -124,6 +144,23 @@ export function HistoryPage() {
           tone: stats.profitFactor == null ? undefined : stats.profitFactor >= 1 ? 'text-emerald-600' : 'text-red-600',
         },
       ]} />
+
+      {bySource.length > 1 && (
+        <section aria-label="Performance by source" className="mt-6 rounded-xl border border-gray-200 bg-white p-5">
+          <h2 className="mb-3 text-sm font-semibold text-gray-950">Performance by source</h2>
+          <div className="grid gap-3 sm:grid-cols-3">
+            {bySource.map(s => (
+              <div key={s.source} className="rounded-lg bg-gray-50 px-3 py-2.5">
+                <Badge label={SOURCE_BADGE[s.source].label} variant={SOURCE_BADGE[s.source].variant} />
+                <p className={`mt-2 font-mono text-lg font-semibold ${pnlTone(s.realisedPnl)}`}>{fmtSignedInr(s.realisedPnl)}</p>
+                <p className="text-xs text-gray-500">
+                  {s.trades} trade{s.trades === 1 ? '' : 's'} · {s.winRate == null ? '–' : `${s.winRate}%`} win rate
+                </p>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
 
       {chartData.length > 1 && (
         <section aria-label="Cumulative P&L" className="mt-6 rounded-xl border border-gray-200 bg-white p-5">
@@ -151,10 +188,15 @@ export function HistoryPage() {
         </section>
       )}
 
-      <FilterBar end={
+      <FilterBar end={<div className="flex items-center gap-2">
+        <button type="button" className={BTN_SECONDARY} disabled={rows.length === 0}
+                onClick={() => downloadText(`trade-history-${new Date().toISOString().slice(0, 10)}.csv`,
+                  historyCsv(rows), 'text/csv;charset=utf-8')}>
+          Export CSV
+        </button>
         <CustomizePanel label="Customize columns" options={HISTORY_COLUMN_OPTIONS} visibleKeys={columns}
                         onChange={handleColumnsChange} defaultKeys={DEFAULT_HISTORY_COLUMNS} reorderOnly />
-      }>
+      </div>}>
         <SearchInput value={query} onChange={setQuery} />
         <FilterSelect label="Outcome" value={outcome} options={OUTCOME_OPTIONS} onChange={setOutcome} />
         <FilterSelect label="Sort" value={sort} options={SORT_OPTIONS} onChange={setSort} />

@@ -5,7 +5,7 @@ import { Routes, Route } from 'react-router-dom'
 import { DashboardPage } from '../pages/DashboardPage'
 import { renderWithAuth, REGULAR_USER } from './helpers'
 import api from '../lib/api'
-import type { Position, LivePosition, UserConfig } from '../lib/types'
+import type { Position, LivePosition, Order, UserConfig } from '../lib/types'
 import { STAT_CARDS_STORAGE_KEY, POSITION_COLUMNS_STORAGE_KEY } from '../lib/dashboardPrefs'
 
 vi.mock('../lib/api', () => ({
@@ -68,15 +68,18 @@ const CONFIG: UserConfig = {
   syncPaused: false,
   partialProfitBookingEnabled: false,
   partialProfitBookingPercent: 50,
+  autoTradeInstagram: true,
+  nearStopAlertsEnabled: true,
 }
 
-function mockApiResponses(overrides?: { positions?: Position[]; live?: LivePosition[] }) {
+function mockApiResponses(overrides?: { positions?: Position[]; live?: LivePosition[]; config?: UserConfig; orders?: Order[] }) {
   const positions = overrides?.positions ?? [ACTIVE_POSITION]
   const live = overrides?.live ?? [LIVE_POSITION]
   mockGet().mockImplementation((url: string) => {
     if (url === '/portfolio/positions') return Promise.resolve({ data: positions })
     if (url === '/portfolio/positions/live') return Promise.resolve({ data: live })
-    if (url === '/users/me/config') return Promise.resolve({ data: { data: CONFIG } })
+    if (url === '/users/me/config') return Promise.resolve({ data: { data: overrides?.config ?? CONFIG } })
+    if (url === '/portfolio/orders') return Promise.resolve({ data: overrides?.orders ?? [] })
     return Promise.reject(new Error(`Unexpected GET ${url}`))
   })
 }
@@ -217,5 +220,31 @@ describe('DashboardPage', () => {
 
     await waitFor(() => expect(screen.getByText('Pending Orders')).toBeInTheDocument())
     expect(screen.getByText('Win Rate')).toBeInTheDocument()
+  })
+
+  it('lists what needs attention: an expired session, a position near its stop and a rejected order', async () => {
+    const today = new Date().toISOString()
+    mockApiResponses({
+      config: { ...CONFIG, zerodhaConnected: false },
+      live: [{ ...LIVE_POSITION, ltp: 2420 }],
+      orders: [{
+        id: 9, symbol: 'TCS', type: 'ENTRY', orderKind: 'LIMIT', quantity: 1, price: 100, status: 'REJECTED',
+        zerodhaOrderId: 'Z9', positionId: null, placedAt: today, updatedAt: today, statusMessage: 'Insufficient funds',
+      }],
+    })
+    renderDashboard()
+
+    const panel = await screen.findByRole('region', { name: 'Needs attention' })
+    expect(panel).toHaveTextContent('Zerodha session expired')
+    expect(panel).toHaveTextContent('RELIANCE is near its stop')
+    expect(panel).toHaveTextContent('1 order rejected today')
+  })
+
+  it('shows no attention panel when everything is fine', async () => {
+    mockApiResponses()
+    renderDashboard()
+
+    await waitFor(() => expect(screen.getByText('RELIANCE')).toBeInTheDocument())
+    expect(screen.queryByRole('region', { name: 'Needs attention' })).not.toBeInTheDocument()
   })
 })

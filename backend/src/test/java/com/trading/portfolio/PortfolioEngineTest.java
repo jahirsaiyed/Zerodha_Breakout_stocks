@@ -72,7 +72,7 @@ class PortfolioEngineTest {
 
         engine.runCoreLoop();
 
-        verify(db, never()).getCandidateSignals(anyLong(), any());
+        verify(db, never()).getCandidateSignals(anyLong(), any(), anyBoolean());
     }
 
     @Test
@@ -86,7 +86,7 @@ class PortfolioEngineTest {
         when(db.countActivePositions(1L)).thenReturn(4L); // 1 slot free
         when(db.getOccupiedSymbols(1L)).thenReturn(Set.of());
         when(broker.getHoldings()).thenReturn(List.of());
-        when(db.getCandidateSignals(anyLong(), any())).thenReturn(List.of(signal));
+        when(db.getCandidateSignals(anyLong(), any(), anyBoolean())).thenReturn(List.of(signal));
         when(broker.getQuotes(any())).thenReturn(Map.of("RELIANCE", BigDecimal.valueOf(2450)));
         when(scoringService.rank(any(), any())).thenReturn(List.of(scored));
         when(broker.getAvailableMargin()).thenReturn(BigDecimal.valueOf(100_000));
@@ -194,7 +194,7 @@ class PortfolioEngineTest {
 
         engine.checkOrderFills();
 
-        verify(db).markPositionCancelled(10L);
+        verify(db).markPositionCancelled(eq(10L), any());
         verify(events).publishEvent(any(com.trading.portfolio.events.OrderCancelledEvent.class));
     }
 
@@ -211,7 +211,7 @@ class PortfolioEngineTest {
 
         engine.checkOrderFills();
 
-        verify(db).markPositionCancelled(10L);
+        verify(db).markPositionCancelled(eq(10L), any());
         verify(events).publishEvent(any(com.trading.portfolio.events.OrderCancelledEvent.class));
     }
 
@@ -241,7 +241,7 @@ class PortfolioEngineTest {
         // same symbol would look identical, and guessing FILLED would place a live GTT sell order
         // against shares this position never actually bought.
         verify(db, never()).activatePosition(anyLong(), anyInt(), any(), any(), any());
-        verify(db, never()).markPositionCancelled(anyLong());
+        verify(db, never()).markPositionCancelled(anyLong(), any());
         verify(broker, never()).placeGttTargetOrder(anyString(), anyInt(), any(), anyString());
         verify(events).publishEvent(any(com.trading.portfolio.events.OrderLookupFailedEvent.class));
     }
@@ -264,7 +264,7 @@ class PortfolioEngineTest {
 
         // gttQuantity not set on this position (legacy row) → falls back to floor(qty/2) = 2
         verify(db).partialExitPosition(eq(10L), eq(2), any(BigDecimal.class));
-        verify(db, never()).closePosition(any(), any(), any());
+        verify(db, never()).closePosition(any(), any(), any(), any());
         verify(events).publishEvent(any(com.trading.portfolio.events.TargetPartialExitEvent.class));
     }
 
@@ -313,7 +313,7 @@ class PortfolioEngineTest {
         engine.reconcileGttExits();
 
         // soldQty = max(1, 1/2) = 1, remainingQty = 0 → full close
-        verify(db).closePosition(eq(11L), eq(PositionStatus.CLOSED_TARGET), any());
+        verify(db).closePosition(eq(11L), eq(PositionStatus.CLOSED_TARGET), any(), any());
         verify(db, never()).partialExitPosition(any(), anyInt(), any());
         verify(events).publishEvent(any(com.trading.portfolio.events.PositionClosedEvent.class));
     }
@@ -352,7 +352,7 @@ class PortfolioEngineTest {
         verify(broker).cancelGttOrder("GTT456");
         verify(broker).placeMarketSellOrder(eq("RELIANCE"), anyInt(), any(BigDecimal.class), anyString());
         verify(db).recordManualExitOrder(10L, "sellOrder789");
-        verify(db).closePosition(10L, PositionStatus.CLOSED_MANUAL, null);
+        verify(db).closePosition(10L, PositionStatus.CLOSED_MANUAL, null, null);
         verify(events).publishEvent(any(com.trading.portfolio.events.PositionClosedEvent.class));
     }
 
@@ -374,7 +374,7 @@ class PortfolioEngineTest {
                 .isInstanceOf(BrokerOrderException.class)
                 .hasMessageContaining("Insufficient holdings");
 
-        verify(db, never()).closePosition(any(), any(), any());
+        verify(db, never()).closePosition(any(), any(), any(), any());
         verify(db, never()).recordManualExitOrder(any(), any());
         verify(events, never()).publishEvent(any(com.trading.portfolio.events.PositionClosedEvent.class));
     }
@@ -396,7 +396,7 @@ class PortfolioEngineTest {
                 .hasMessageContaining("RELIANCE");
 
         verify(broker, never()).placeMarketSellOrder(anyString(), anyInt(), any(BigDecimal.class), anyString());
-        verify(db, never()).closePosition(any(), any(), any());
+        verify(db, never()).closePosition(any(), any(), any(), any());
     }
 
     @Test
@@ -427,7 +427,7 @@ class PortfolioEngineTest {
         verify(broker).cancelGttOrder("GTT456");
         verify(broker, never()).placeMarketSellOrder(anyString(), anyInt(), any(BigDecimal.class), anyString());
         verify(db).recordRemoveOrder(10L, userConfig, null, 4, BigDecimal.valueOf(2450), OrderKind.MANUAL);
-        verify(db).closePosition(10L, PositionStatus.CLOSED_MANUAL, BigDecimal.valueOf(200));
+        verify(db).closePosition(10L, PositionStatus.CLOSED_MANUAL, BigDecimal.valueOf(200), BigDecimal.valueOf(2450));
         verify(events).publishEvent(any(com.trading.portfolio.events.PositionClosedEvent.class));
     }
 
@@ -444,7 +444,7 @@ class PortfolioEngineTest {
 
         engine.recordManualExit(10L, BigDecimal.valueOf(2450));
 
-        verify(db).closePosition(eq(10L), eq(PositionStatus.CLOSED_MANUAL), any(BigDecimal.class));
+        verify(db).closePosition(eq(10L), eq(PositionStatus.CLOSED_MANUAL), any(BigDecimal.class), any());
     }
 
     @Test
@@ -456,7 +456,7 @@ class PortfolioEngineTest {
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("10");
 
-        verify(db, never()).closePosition(any(), any(), any());
+        verify(db, never()).closePosition(any(), any(), any(), any());
     }
 
     // ── addQuantity / removeQuantity ────────────────────────────────────────
@@ -795,7 +795,7 @@ class PortfolioEngineTest {
         verify(broker).cancelGttOrder("GTT456");
         verify(broker).placeMarketSellOrder(eq("RELIANCE"), eq(4), anyString());
         verify(db).recordManualExitOrder(10L, "SELL999");
-        verify(db).closePosition(eq(10L), eq(PositionStatus.CLOSED_SL), any());
+        verify(db).closePosition(eq(10L), eq(PositionStatus.CLOSED_SL), any(), any());
         verify(events).publishEvent(any(com.trading.portfolio.events.PositionClosedEvent.class));
     }
 
@@ -813,7 +813,7 @@ class PortfolioEngineTest {
         engine.checkClosingBasisStopLoss(StopLossBasis.DAILY);
 
         verify(broker, never()).placeMarketSellOrder(anyString(), anyInt(), anyString());
-        verify(db, never()).closePosition(any(), any(), any());
+        verify(db, never()).closePosition(any(), any(), any(), any());
     }
 
     @Test
@@ -828,7 +828,7 @@ class PortfolioEngineTest {
 
         engine.checkClosingBasisStopLoss(StopLossBasis.HOURLY);
 
-        verify(db, never()).closePosition(any(), any(), any());
+        verify(db, never()).closePosition(any(), any(), any(), any());
     }
 
     @Test
@@ -859,7 +859,7 @@ class PortfolioEngineTest {
 
         // Should sell because LTP < breakevenSl, even though LTP > signal.stopLoss
         verify(broker).placeMarketSellOrder(eq("RELIANCE"), eq(4), anyString());
-        verify(db).closePosition(eq(10L), eq(PositionStatus.CLOSED_SL), any());
+        verify(db).closePosition(eq(10L), eq(PositionStatus.CLOSED_SL), any(), any());
     }
 
     @Test
@@ -879,7 +879,7 @@ class PortfolioEngineTest {
         engine.checkClosingBasisStopLoss(StopLossBasis.DAILY);
 
         verify(broker).placeMarketSellOrder(eq("RELIANCE"), eq(4), anyString());
-        verify(db).closePosition(eq(10L), eq(PositionStatus.CLOSED_SL), any());
+        verify(db).closePosition(eq(10L), eq(PositionStatus.CLOSED_SL), any(), any());
     }
 
     @Test
@@ -897,7 +897,7 @@ class PortfolioEngineTest {
         engine.checkClosingBasisStopLoss(StopLossBasis.DAILY);
 
         verify(broker, never()).placeMarketSellOrder(anyString(), anyInt(), anyString());
-        verify(db, never()).closePosition(any(), any(), any());
+        verify(db, never()).closePosition(any(), any(), any(), any());
     }
 
     // ── previewOrderForSignal ─────────────────────────────────────────────────

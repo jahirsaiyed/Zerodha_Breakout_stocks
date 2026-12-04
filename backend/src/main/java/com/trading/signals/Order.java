@@ -44,6 +44,9 @@ public class Order {
 
     private BigDecimal price;
 
+    @Column(name = "status_message", length = 500)
+    private String statusMessage;
+
     @Builder.Default
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)

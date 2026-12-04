@@ -61,7 +61,16 @@ const COLUMN_CELLS: Record<OrderColumnKey, (o: Order) => ReactNode> = {
   kind: o => <span className="font-mono text-xs text-gray-500">{o.orderKind}</span>,
   qty: o => <span className="font-mono">{o.quantity}</span>,
   price: o => <span className="font-mono">{o.price != null ? fmtInr(Number(o.price)) : '—'}</span>,
-  status: o => <Badge label={o.status.charAt(0) + o.status.slice(1).toLowerCase()} variant={STATUS_VARIANT[o.status] ?? 'gray'} />,
+  status: o => (
+    <div>
+      <Badge label={o.status.charAt(0) + o.status.slice(1).toLowerCase()} variant={STATUS_VARIANT[o.status] ?? 'gray'} />
+      {o.statusMessage && (
+        <p className="mt-1 line-clamp-2 max-w-[16rem] whitespace-normal text-xs text-red-600" title={o.statusMessage}>
+          {o.statusMessage}
+        </p>
+      )}
+    </div>
+  ),
   zerodhaId: o => <span className="font-mono text-xs text-gray-400">{o.zerodhaOrderId ?? '—'}</span>,
   placed: o => (
     <span className="font-mono text-xs text-gray-500">

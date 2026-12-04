@@ -1,4 +1,4 @@
-import type { HistoryRow } from '../../lib/history'
+import { fmtR, type HistoryRow } from '../../lib/history'
 import { fmtLevel, fmtSignedPct } from '../../lib/levels'
 import { fmtInr, fmtSignedInr, pnlTone } from '../../lib/money'
 import { Badge, statusLabel, statusVariant } from '../Badge'
@@ -48,6 +48,16 @@ export function HistoryDrawer({ row, onClose }: { row: HistoryRow; onClose: () =
         <div>
           <dt className="text-xs text-gray-400">Held</dt>
           <dd className="mt-0.5 font-mono">{row.heldDays == null ? '—' : `${row.heldDays} day${row.heldDays === 1 ? '' : 's'}`}</dd>
+        </div>
+        <div>
+          <dt className="text-xs text-gray-400">Exit price</dt>
+          <dd className="mt-0.5 font-mono">{fmtLevel(pos.exitPrice)}</dd>
+        </div>
+        <div>
+          <dt className="text-xs text-gray-400">R multiple</dt>
+          <dd className={`mt-0.5 font-mono ${pnlTone(row.rMultiple)}`}>
+            {row.rMultiple == null ? '—' : fmtR(row.rMultiple)}
+          </dd>
         </div>
         <div>
           <dt className="text-xs text-gray-400">Signal entry</dt>

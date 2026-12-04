@@ -42,6 +42,9 @@ export interface Position {
   signalStopLoss: number | null
   signalTarget: number | null
   breakevenSl: number | null
+  /** Price the position was sold at; null while open and for older or live manual exits. */
+  exitPrice?: number | null
+  signalSource?: SignalSource | null
 }
 
 export interface UserConfig {
@@ -61,6 +64,8 @@ export interface UserConfig {
   syncPaused: boolean
   partialProfitBookingEnabled: boolean
   partialProfitBookingPercent: number
+  autoTradeInstagram: boolean
+  nearStopAlertsEnabled: boolean
 }
 
 export interface AccountSummary {
@@ -104,6 +109,8 @@ export interface Order {
   positionId: number | null
   placedAt: string
   updatedAt: string
+  /** Zerodha's reason when the order was rejected or cancelled. */
+  statusMessage?: string | null
 }
 
 export interface OrderPreview {

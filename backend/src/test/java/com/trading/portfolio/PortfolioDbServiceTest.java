@@ -1,8 +1,6 @@
 package com.trading.portfolio;
 
-import com.trading.signals.OrderRepository;
-import com.trading.signals.PositionRepository;
-import com.trading.signals.SignalRepository;
+import com.trading.signals.*;
 import com.trading.users.UserConfigRepository;
 import com.trading.users.UserRepository;
 import org.junit.jupiter.api.DisplayName;
@@ -13,8 +11,14 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.math.BigDecimal;
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -64,5 +68,40 @@ class PortfolioDbServiceTest {
         db.adjustPositionQuantity(10L, 4, 3, BigDecimal.valueOf(100), null, 99);
 
         verify(positionRepository).updateQuantityIfUnchanged(10L, 4, 3, BigDecimal.valueOf(100), null, null);
+    }
+
+    // ── getCandidateSignals ──────────────────────────────────────────────────
+
+    private List<Signal> sheetAndInstagramSignals() {
+        return List.of(
+                Signal.builder().id(1L).symbol("TCS").source(SignalSource.GOOGLE_SHEET).build(),
+                Signal.builder().id(2L).symbol("INFY").source(SignalSource.INSTAGRAM).build());
+    }
+
+    @Test
+    @DisplayName("getCandidateSignals leaves out Instagram signals unless the user auto-trades them")
+    void getCandidateSignals_excludesInstagramByDefault() {
+        when(signalRepository.findByStatus(SignalStatus.ACTIVE)).thenReturn(sheetAndInstagramSignals());
+        when(positionRepository.existsByUserIdAndSignalIdAndStatusIn(anyLong(), anyLong(), any())).thenReturn(false);
+
+        assertThat(db.getCandidateSignals(1L, Set.of(), false)).extracting(Signal::getSymbol).containsExactly("TCS");
+        assertThat(db.getCandidateSignals(1L, Set.of(), true)).extracting(Signal::getSymbol).containsExactly("TCS", "INFY");
+    }
+
+    // ── markPositionCancelled ────────────────────────────────────────────────
+
+    @Test
+    @DisplayName("markPositionCancelled keeps the broker's rejection reason on the entry order")
+    void markPositionCancelled_withReason_storesStatusMessage() {
+        Position pos = Position.builder().id(10L).status(PositionStatus.PENDING_ENTRY).build();
+        Order entry = Order.builder().id(3L).status(OrderStatus.PENDING).build();
+        when(positionRepository.findById(10L)).thenReturn(Optional.of(pos));
+        when(orderRepository.findFirstByPositionIdAndType(10L, OrderType.ENTRY)).thenReturn(Optional.of(entry));
+
+        db.markPositionCancelled(10L, "Insufficient funds");
+
+        assertThat(pos.getStatus()).isEqualTo(PositionStatus.CANCELLED);
+        assertThat(entry.getStatus()).isEqualTo(OrderStatus.CANCELLED);
+        assertThat(entry.getStatusMessage()).isEqualTo("Insufficient funds");
     }
 }

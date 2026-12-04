@@ -9,8 +9,13 @@ import java.math.BigDecimal;
 public record BrokerOrderDetail(
         BrokerOrderStatus status,
         int filledQuantity,
-        BigDecimal avgPrice
+        BigDecimal avgPrice,
+        String statusMessage
 ) {
+    public BrokerOrderDetail(BrokerOrderStatus status, int filledQuantity, BigDecimal avgPrice) {
+        this(status, filledQuantity, avgPrice, null);
+    }
+
     public boolean isFullyFilled() { return status == BrokerOrderStatus.COMPLETE; }
     public boolean isPartiallyFilled() {
         return status == BrokerOrderStatus.PENDING && filledQuantity > 0;

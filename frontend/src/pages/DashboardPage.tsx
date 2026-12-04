@@ -3,7 +3,10 @@ import type { ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import api from '../lib/api'
-import type { LivePosition, Position, UserConfig } from '../lib/types'
+import type { LivePosition, Order, Position, UserConfig } from '../lib/types'
+import { winRateOf } from '../lib/history'
+import { attentionItems } from '../lib/attention'
+import { AttentionPanel } from '../components/dashboard/AttentionPanel'
 import { Badge, statusVariant, statusLabel } from '../components/Badge'
 import { CustomizePanel } from '../components/CustomizePanel'
 import { useAuth } from '../contexts/AuthContext'
@@ -68,14 +71,20 @@ export function DashboardPage() {
     queryFn: () => api.get('/users/me/config').then(r => r.data.data),
   })
 
+  const { data: orders = [] } = useQuery<Order[]>({
+    queryKey: ['orders'],
+    queryFn: () => api.get('/portfolio/orders').then(r => r.data),
+    refetchInterval: 60_000,
+  })
+
   const liveMap = new Map(live.map(p => [p.id, p]))
+  const attention = attentionItems({ positions, live, orders, config })
 
   const active  = positions.filter(p => p.status === 'ACTIVE')
   const pending = positions.filter(p => p.status === 'PENDING_ENTRY')
   const closed  = positions.filter(p => ['CLOSED_TARGET','CLOSED_SL','CLOSED_MANUAL'].includes(p.status))
   const totalPnl = closed.reduce((sum, p) => sum + (p.realisedPnl ?? 0), 0)
-  const wins = closed.filter(p => p.status === 'CLOSED_TARGET').length
-  const winRate = closed.length > 0 ? Math.round((wins / closed.length) * 100) : 0
+  const { wins, trades, winRate } = winRateOf(positions)
 
   const totalUnrealised = live.reduce((sum, p) => sum + (p.unrealisedPnl ?? 0), 0)
 
@@ -83,7 +92,7 @@ export function DashboardPage() {
     active: { value: String(active.length), hint: 'in market' },
     pending: { value: String(pending.length), hint: 'awaiting fill' },
     realisedPnl: { value: fmtSignedInr(totalPnl), tone: pnlTone(totalPnl), hint: `${closed.length} closed trades` },
-    winRate: { value: `${winRate}%`, hint: `${wins} of ${closed.length} trades` },
+    winRate: { value: winRate == null ? '–' : `${winRate}%`, hint: `${wins} of ${trades} trades profitable` },
     unrealisedPnl: {
       value: fmtSignedInr(totalUnrealised), tone: pnlTone(totalUnrealised),
       hint: `${live.length} live position${live.length === 1 ? '' : 's'}`,
@@ -153,6 +162,8 @@ export function DashboardPage() {
       ) : (
         <SummaryStrip items={visibleStatCards.map(key => ({ label: STAT_CARD_LABELS[key], ...statCardContent[key] }))} />
       )}
+
+      <AttentionPanel items={attention} />
 
       <section aria-label="Active positions" className="mt-8">
         <div className="flex flex-wrap items-center justify-between gap-3">
