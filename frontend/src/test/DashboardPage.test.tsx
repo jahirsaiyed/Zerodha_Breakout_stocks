@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest'
-import { screen, waitFor } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Routes, Route } from 'react-router-dom'
 import { DashboardPage } from '../pages/DashboardPage'
@@ -105,7 +105,7 @@ describe('DashboardPage', () => {
     expect(screen.getByText('Total Realised P&L')).toBeInTheDocument()
     expect(screen.getByText('Win Rate')).toBeInTheDocument()
     expect(screen.getByText('Total Unrealised P&L')).toBeInTheDocument()
-    expect(screen.getByText('+₹500.00')).toBeInTheDocument()
+    expect(within(screen.getByRole('region', { name: 'Summary' })).getByText('+₹500.00')).toBeInTheDocument()
   })
 
   it('renders the Invested Amount column with qty * avgEntryPrice for a position', async () => {
@@ -114,7 +114,7 @@ describe('DashboardPage', () => {
 
     await waitFor(() => expect(screen.getByText('RELIANCE')).toBeInTheDocument())
     expect(screen.getByText('Invested Amount')).toBeInTheDocument()
-    expect(screen.getByText('₹25000.00')).toBeInTheDocument()
+    expect(screen.getByText('₹25,000.00')).toBeInTheDocument()
   })
 
   it('hides a stat card via the customize panel and persists the choice', async () => {

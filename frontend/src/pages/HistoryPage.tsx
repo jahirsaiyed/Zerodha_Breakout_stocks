@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import {
@@ -16,13 +16,74 @@ import {
   HISTORY_COLUMN_LABELS,
   type HistoryColumnKey,
 } from '../lib/historyColumns'
-
-type Filter = 'ALL' | 'CLOSED_TARGET' | 'CLOSED_SL' | 'CLOSED_MANUAL'
+import {
+  buildHistoryRows, historyStats, type HistoryRow, type HistorySort, type OutcomeFilter,
+} from '../lib/history'
+import { fmtLevel, fmtSignedPct } from '../lib/levels'
+import { fmtInr, fmtSignedInr, pnlTone } from '../lib/money'
+import { HistoryDrawer } from '../components/history/HistoryDrawer'
+import { PageHeader } from '../components/ui/PageHeader'
+import { SummaryStrip } from '../components/ui/SummaryStrip'
+import { FilterBar, FilterSelect, SearchInput } from '../components/ui/Filters'
+import { EMPTY, LEVEL_TONE, PAGE, ROW_CLICKABLE, TABLE_WRAP, TD, TH, THEAD } from '../components/ui/styles'
 
 const HISTORY_COLUMN_OPTIONS = DEFAULT_HISTORY_COLUMNS.map(key => ({ key, label: HISTORY_COLUMN_LABELS[key] }))
+const NUMERIC = new Set<HistoryColumnKey>(['qty', 'avgEntry', 'pnl', 'returnPct', 'held'])
+
+const OUTCOME_OPTIONS: { value: OutcomeFilter; label: string }[] = [
+  { value: 'ALL', label: 'All outcomes' },
+  { value: 'CLOSED_TARGET', label: 'Target Hit' },
+  { value: 'CLOSED_SL', label: 'Stop Loss' },
+  { value: 'CLOSED_MANUAL', label: 'Manual Exit' },
+  { value: 'CANCELLED', label: 'Cancelled (never filled)' },
+]
+const SORT_OPTIONS: { value: HistorySort; label: string }[] = [
+  { value: 'newest', label: 'Newest first' },
+  { value: 'oldest', label: 'Oldest first' },
+  { value: 'best', label: 'Best P&L' },
+  { value: 'worst', label: 'Worst P&L' },
+]
+
+const dash = <span className="text-gray-300">—</span>
+
+const COLUMN_CELLS: Record<HistoryColumnKey, (r: HistoryRow) => ReactNode> = {
+  qty: r => <span className="font-mono">{r.pos.quantity}</span>,
+  avgEntry: r => r.pos.avgEntryPrice == null ? dash
+    : <span className={`font-mono ${LEVEL_TONE.entry}`}>{fmtLevel(r.pos.avgEntryPrice)}</span>,
+  pnl: r => r.pos.realisedPnl == null ? dash
+    : <span className={`font-mono font-medium ${pnlTone(r.pos.realisedPnl)}`}>{fmtSignedInr(r.pos.realisedPnl)}</span>,
+  returnPct: r => r.returnPct == null ? dash
+    : <span className={`font-mono text-xs ${pnlTone(r.returnPct)}`}>{fmtSignedPct(r.returnPct)}</span>,
+  held: r => r.heldDays == null ? dash : <span className="font-mono text-gray-600">{r.heldDays}d</span>,
+  outcome: r => <Badge label={statusLabel(r.pos.status)} variant={statusVariant(r.pos.status)} />,
+  closed: r => (
+    <span className="font-mono text-xs text-gray-500">
+      {r.pos.closedAt ? new Date(r.pos.closedAt).toLocaleDateString('en-IN') : '—'}
+    </span>
+  ),
+}
+
+/** Running total of realised P&L, one point per closed trade in closing order. */
+function cumulativePnl(positions: Position[]) {
+  const closed = positions
+    .filter(p => ['CLOSED_TARGET', 'CLOSED_SL', 'CLOSED_MANUAL'].includes(p.status) && p.closedAt)
+    .sort((a, b) => Date.parse(a.closedAt!) - Date.parse(b.closedAt!))
+  let running = 0
+  return closed.map(p => {
+    running += p.realisedPnl ?? 0
+    return {
+      date: new Date(p.closedAt!).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' }),
+      cumPnl: parseFloat(running.toFixed(2)),
+      symbol: p.symbol,
+    }
+  })
+}
 
 export function HistoryPage() {
-  const [filter, setFilter] = useState<Filter>('ALL')
+  const [outcome, setOutcome] = useState<OutcomeFilter>('ALL')
+  const [query, setQuery] = useState('')
+  const [sort, setSort] = useState<HistorySort>('newest')
+  const [openId, setOpenId] = useState<number | null>(null)
   const [columns, setColumnsState] = useState<HistoryColumnKey[]>(() =>
     loadColumnOrder(HISTORY_COLUMNS_STORAGE_KEY, DEFAULT_HISTORY_COLUMNS, DEFAULT_HISTORY_COLUMNS))
 
@@ -37,91 +98,35 @@ export function HistoryPage() {
     queryFn: () => api.get('/portfolio/positions').then(r => r.data),
   })
 
-  const closed = positions.filter(p =>
-    ['CLOSED_TARGET', 'CLOSED_SL', 'CLOSED_MANUAL', 'CANCELLED'].includes(p.status))
-
-  const filtered = filter === 'ALL' ? closed : closed.filter(p => p.status === filter)
-
-  const totalPnl = closed
-    .filter(p => p.status !== 'CANCELLED')
-    .reduce((s, p) => s + (p.realisedPnl ?? 0), 0)
-
-  const wins = closed.filter(p => p.status === 'CLOSED_TARGET').length
-  const losses = closed.filter(p => p.status === 'CLOSED_SL').length
-
-  // Build cumulative P&L series from closed (non-cancelled), sorted by closedAt
-  const closedForChart = closed
-    .filter(p => p.status !== 'CANCELLED' && p.closedAt)
-    .sort((a, b) => new Date(a.closedAt!).getTime() - new Date(b.closedAt!).getTime())
-
-  let running = 0
-  const chartData = closedForChart.map(p => {
-    running += p.realisedPnl ?? 0
-    return {
-      date: new Date(p.closedAt!).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' }),
-      cumPnl: parseFloat(running.toFixed(2)),
-      pnl: parseFloat((p.realisedPnl ?? 0).toFixed(2)),
-      symbol: p.symbol,
-    }
-  })
-
-  const FILTERS: { label: string; value: Filter }[] = [
-    { label: 'All', value: 'ALL' },
-    { label: 'Target Hit', value: 'CLOSED_TARGET' },
-    { label: 'Stop Loss', value: 'CLOSED_SL' },
-    { label: 'Manual Exit', value: 'CLOSED_MANUAL' },
-  ]
-
-  const columnCells: Record<HistoryColumnKey, (pos: Position) => ReactNode> = {
-    qty: pos => pos.quantity,
-    avgEntry: pos => pos.avgEntryPrice?.toFixed(2) ?? '—',
-    pnl: pos => pos.realisedPnl != null ? (
-      <span className={pos.realisedPnl >= 0 ? 'text-emerald-600 font-medium' : 'text-red-600 font-medium'}>
-        {pos.realisedPnl >= 0 ? '+' : ''}{pos.realisedPnl.toFixed(2)}
-      </span>
-    ) : <span className="text-gray-400">—</span>,
-    outcome: pos => <Badge label={statusLabel(pos.status)} variant={statusVariant(pos.status)} />,
-    closed: pos => (
-      <span className="text-xs text-gray-400">
-        {pos.closedAt ? new Date(pos.closedAt).toLocaleDateString('en-IN') : '—'}
-      </span>
-    ),
-  }
+  const rows = useMemo(() => buildHistoryRows(positions, outcome, query, sort), [positions, outcome, query, sort])
+  const stats = useMemo(() => historyStats(positions), [positions])
+  const chartData = useMemo(() => cumulativePnl(positions), [positions])
+  const hasHistory = useMemo(() => buildHistoryRows(positions, 'ALL', '', 'newest').length > 0, [positions])
+  const openRow = openId == null ? null : rows.find(r => r.pos.id === openId) ?? null
 
   return (
-    <div className="p-4 sm:p-8">
-      <div className="mb-6">
-        <h1 className="text-xl font-semibold text-gray-950">History</h1>
-        <p className="text-sm text-gray-500">Closed positions and trade outcomes</p>
-      </div>
+    <div className={PAGE}>
+      <PageHeader title="History" subtitle="Closed positions and how each trade ended. Click a row for details." />
 
-      {/* Summary cards */}
-      <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <div className="rounded-xl border border-gray-200 bg-white p-4">
-          <p className="text-xs text-gray-500">Total Realised P&L</p>
-          <p className={`mt-1 text-xl font-semibold ${totalPnl >= 0 ? 'text-emerald-600' : 'text-red-600'}`}>
-            {(totalPnl >= 0 ? '+' : '') + '₹' + totalPnl.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-          </p>
-        </div>
-        <div className="rounded-xl border border-gray-200 bg-white p-4">
-          <p className="text-xs text-gray-500">Win / Loss</p>
-          <p className="mt-1 text-xl font-semibold text-gray-900">
-            <span className="text-emerald-600">{wins}W</span>
-            <span className="mx-1 text-gray-300">/</span>
-            <span className="text-red-500">{losses}L</span>
-          </p>
-        </div>
-        <div className="rounded-xl border border-gray-200 bg-white p-4">
-          <p className="text-xs text-gray-500">Win Rate</p>
-          <p className="mt-1 text-xl font-semibold text-gray-900">
-            {wins + losses > 0 ? Math.round((wins / (wins + losses)) * 100) : 0}%
-          </p>
-        </div>
-      </div>
+      <SummaryStrip items={[
+        { label: 'Realised P&L', value: fmtSignedInr(stats.realisedPnl), tone: pnlTone(stats.realisedPnl) },
+        {
+          label: 'Win rate', value: stats.winRate == null ? '–' : `${stats.winRate}%`,
+          hint: `${stats.wins} target · ${stats.losses} stop`,
+        },
+        {
+          label: 'Avg win / loss',
+          value: `${fmtInr(stats.avgWin)} / ${fmtInr(stats.avgLoss == null ? null : Math.abs(stats.avgLoss))}`,
+        },
+        {
+          label: 'Profit factor', value: stats.profitFactor == null ? '–' : stats.profitFactor.toFixed(2),
+          hint: 'gross profit ÷ gross loss',
+          tone: stats.profitFactor == null ? undefined : stats.profitFactor >= 1 ? 'text-emerald-600' : 'text-red-600',
+        },
+      ]} />
 
-      {/* Cumulative P&L chart */}
       {chartData.length > 1 && (
-        <div className="mb-6 rounded-xl border border-gray-200 bg-white p-5">
+        <section aria-label="Cumulative P&L" className="mt-6 rounded-xl border border-gray-200 bg-white p-5">
           <h2 className="mb-4 text-sm font-semibold text-gray-950">Cumulative P&L</h2>
           <ResponsiveContainer width="100%" height={200}>
             <AreaChart data={chartData} margin={{ top: 4, right: 4, bottom: 0, left: 0 }}>
@@ -136,73 +141,60 @@ export function HistoryPage() {
               <YAxis tickFormatter={v => `₹${v}`} tick={{ fontSize: 11, fill: '#9ca3af' }} width={70} />
               <ReferenceLine y={0} stroke="#e5e7eb" />
               <Tooltip
-                formatter={(value) => [`₹${Number(value).toFixed(2)}`, 'Cumulative P&L']}
+                formatter={(value) => [fmtSignedInr(Number(value)), 'Cumulative P&L']}
                 contentStyle={{ fontSize: 12, borderRadius: 8, border: '1px solid #e5e7eb' }}
               />
               <Area type="monotone" dataKey="cumPnl" stroke="#6366f1" strokeWidth={2}
                 fill="url(#pnlGrad)" dot={false} activeDot={{ r: 4 }} />
             </AreaChart>
           </ResponsiveContainer>
-        </div>
+        </section>
       )}
 
-      {/* Filter pills */}
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap gap-2">
-          {FILTERS.map(f => (
-            <button key={f.value} onClick={() => setFilter(f.value)}
-              className={`rounded-full px-3.5 py-1.5 text-xs font-medium transition-colors ${
-                filter === f.value
-                  ? 'bg-indigo-500 text-white'
-                  : 'border border-gray-200 bg-white text-gray-600 hover:bg-gray-50'
-              }`}>
-              {f.label}
-            </button>
-          ))}
-        </div>
-        <CustomizePanel
-          label="Customize columns"
-          options={HISTORY_COLUMN_OPTIONS}
-          visibleKeys={columns}
-          onChange={handleColumnsChange}
-          defaultKeys={DEFAULT_HISTORY_COLUMNS}
-          reorderOnly
-        />
-      </div>
+      <FilterBar end={
+        <CustomizePanel label="Customize columns" options={HISTORY_COLUMN_OPTIONS} visibleKeys={columns}
+                        onChange={handleColumnsChange} defaultKeys={DEFAULT_HISTORY_COLUMNS} reorderOnly />
+      }>
+        <SearchInput value={query} onChange={setQuery} />
+        <FilterSelect label="Outcome" value={outcome} options={OUTCOME_OPTIONS} onChange={setOutcome} />
+        <FilterSelect label="Sort" value={sort} options={SORT_OPTIONS} onChange={setSort} />
+      </FilterBar>
 
-      {/* Table */}
-      <div className="rounded-xl border border-gray-200 bg-white">
+      <div className={TABLE_WRAP}>
         {isLoading ? (
-          <div className="py-12 text-center text-sm text-gray-400">Loading…</div>
-        ) : filtered.length === 0 ? (
-          <div className="py-12 text-center text-sm text-gray-400">No closed trades yet</div>
+          <p className={EMPTY}>Loading…</p>
+        ) : !hasHistory ? (
+          <p className={EMPTY}>No closed trades yet</p>
+        ) : rows.length === 0 ? (
+          <p className={EMPTY}>No trades match the filters.</p>
         ) : (
-          <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b border-gray-100 text-left">
-                <th className="px-5 py-3 text-xs font-medium text-gray-400 whitespace-nowrap">Symbol</th>
+          <table className="min-w-full text-sm">
+            <thead className={THEAD}>
+              <tr>
+                <th className={TH}>Symbol</th>
                 {columns.map(key => (
-                  <th key={key} className="px-5 py-3 text-xs font-medium text-gray-400 whitespace-nowrap">
-                    {HISTORY_COLUMN_LABELS[key]}
-                  </th>
+                  <th key={key} className={`${TH} ${NUMERIC.has(key) ? 'text-right' : ''}`}>{HISTORY_COLUMN_LABELS[key]}</th>
                 ))}
               </tr>
             </thead>
-            <tbody>
-              {filtered.map(pos => (
-                <tr key={pos.id} className="border-b border-gray-50 last:border-0 hover:bg-gray-50/50">
-                  <td className="px-5 py-3.5 font-medium text-gray-900">{pos.symbol}</td>
+            <tbody className="divide-y divide-gray-100">
+              {rows.map(r => (
+                <tr key={r.pos.id} tabIndex={0}
+                    className={`${ROW_CLICKABLE} ${r.pos.status === 'CANCELLED' ? 'opacity-60' : ''}`}
+                    onClick={() => setOpenId(r.pos.id)}
+                    onKeyDown={e => { if (e.key === 'Enter') setOpenId(r.pos.id) }}>
+                  <td className={`${TD} font-semibold text-gray-900`}>{r.pos.symbol}</td>
                   {columns.map(key => (
-                    <td key={key} className="px-5 py-3.5 whitespace-nowrap">{columnCells[key](pos)}</td>
+                    <td key={key} className={`${TD} ${NUMERIC.has(key) ? 'text-right' : ''}`}>{COLUMN_CELLS[key](r)}</td>
                   ))}
                 </tr>
               ))}
             </tbody>
           </table>
-          </div>
         )}
       </div>
+
+      {openRow && <HistoryDrawer row={openRow} onClose={() => setOpenId(null)} />}
     </div>
   )
 }

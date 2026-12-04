@@ -5,6 +5,16 @@ import { useSearchParams } from 'react-router-dom'
 import api from '../lib/api'
 import type { UserConfig, AccountSummary, LivePosition, TelegramChat } from '../lib/types'
 import { Badge } from '../components/Badge'
+import { NoticeBanner, type Notice } from '../components/ui/NoticeBanner'
+import { PageHeader } from '../components/ui/PageHeader'
+import { SummaryStrip } from '../components/ui/SummaryStrip'
+import { PAGE } from '../components/ui/styles'
+import { fmtInr, fmtSignedInr, pnlTone } from '../lib/money'
+
+/** A section's result message, in the same banner style as the rest of the app. */
+function SectionNotice({ notice, onDismiss }: { notice: Notice; onDismiss: () => void }) {
+  return <div className="-mt-2 mb-4"><NoticeBanner notice={notice} onDismiss={onDismiss} /></div>
+}
 
 type Tab = 'overview' | 'trading' | 'connections' | 'security'
 
@@ -271,6 +281,11 @@ export function SettingsPage() {
     return fixedCap != null ? Math.min(pctCap, fixedCap) : pctCap
   })()
 
+  const marginCapLabel = config?.marginUsageFixedLimit != null && summary?.availableMargin != null &&
+    config.marginUsageFixedLimit <= summary.availableMargin * (config.marginUsagePercent / 100)
+    ? 'fixed cap'
+    : `${config?.marginUsagePercent}%`
+
   const openPnl = livePositions.reduce((sum, p) => sum + (p.unrealisedPnl ?? 0), 0)
 
   // ── Tab panels ────────────────────────────────────────────────────────────
@@ -278,64 +293,36 @@ export function SettingsPage() {
   const overviewPanel = (
     <div className="space-y-6">
       {/* Account summary */}
-      <div className="rounded-xl border border-gray-200 bg-white p-6">
-        <h2 className="mb-4 text-sm font-semibold text-gray-900">Account Overview</h2>
-        <div className="grid grid-cols-1 gap-6 sm:grid-cols-3">
-          <div>
-            <p className="text-xs text-gray-500">Available Margin</p>
-            {summary?.availableMargin != null ? (
-              <>
-                <p className="mt-1 text-xl font-semibold text-gray-950">
-                  ₹{summary.availableMargin.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                </p>
-                {usableMargin != null && usableMargin < summary.availableMargin && (() => {
-                  const label = config?.marginUsageFixedLimit != null &&
-                    config.marginUsageFixedLimit <= summary.availableMargin * (config.marginUsagePercent / 100)
-                    ? 'fixed cap'
-                    : `${config?.marginUsagePercent}%`
-                  return (
-                    <p className="mt-0.5 text-xs text-gray-400">
-                      ₹{usableMargin.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} usable ({label})
-                    </p>
-                  )
-                })()}
-              </>
-            ) : (
-              <p className="mt-1 text-xl font-semibold text-gray-400">—</p>
-            )}
-            {config?.zerodhaConnected && summary !== undefined && summary.availableMargin == null && (
-              <p className="mt-0.5 text-xs text-amber-500">Session expired — please reconnect</p>
-            )}
-            {!config?.zerodhaConnected && (
-              <p className="mt-0.5 text-xs text-gray-400">Connect Zerodha to see margin</p>
-            )}
-          </div>
-          <div>
-            <p className="text-xs text-gray-500">Positions Used</p>
-            <p className="mt-1 text-xl font-semibold text-gray-950">
-              {summary != null ? `${summary.activePositions} / ${summary.maxPositions}` : '—'}
-            </p>
-            <p className="mt-0.5 text-xs text-gray-400">active / max allowed</p>
-          </div>
-          <div>
-            <p className="text-xs text-gray-500">Open P&L</p>
-            {livePositions.length > 0 ? (
-              <p className={`mt-1 text-xl font-semibold ${openPnl >= 0 ? 'text-emerald-600' : 'text-red-600'}`}>
-                {(openPnl >= 0 ? '+' : '') + '₹' + openPnl.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-              </p>
-            ) : (
-              <p className="mt-1 text-xl font-semibold text-gray-400">—</p>
-            )}
-            <p className="mt-0.5 text-xs text-gray-400">unrealised across active positions</p>
-          </div>
-        </div>
+      <div className="-mt-5">
+        <SummaryStrip label="Account overview" items={[
+          {
+            label: 'Available margin',
+            value: fmtInr(summary?.availableMargin),
+            hint: summary?.availableMargin != null
+              ? (usableMargin != null && usableMargin < summary.availableMargin ? `${fmtInr(usableMargin)} usable (${marginCapLabel})` : undefined)
+              : config?.zerodhaConnected
+                ? (summary !== undefined ? 'Session expired — please reconnect' : undefined)
+                : 'Connect Zerodha to see margin',
+          },
+          {
+            label: 'Positions used',
+            value: summary != null ? `${summary.activePositions} / ${summary.maxPositions}` : '—',
+            hint: 'active / max allowed',
+          },
+          {
+            label: 'Open P&L',
+            value: livePositions.length > 0 ? fmtSignedInr(openPnl) : '—',
+            tone: livePositions.length > 0 ? pnlTone(openPnl) : undefined,
+            hint: 'unrealised across active positions',
+          },
+        ]} />
       </div>
 
       {/* Pause controls */}
       <div className="rounded-xl border border-gray-200 bg-white p-6">
         <h2 className="mb-1 text-sm font-semibold text-gray-900">System Controls</h2>
         <p className="mb-5 text-xs text-gray-400">Changes take effect immediately — no save required.</p>
-        {pauseError && <p className="mb-4 text-xs text-red-600">{pauseError}</p>}
+        {pauseError && <SectionNotice notice={{ kind: 'error', title: pauseError }} onDismiss={() => setPauseError('')} />}
         <div className="space-y-5">
           <div className="flex items-center justify-between gap-4">
             <div>
@@ -406,7 +393,7 @@ export function SettingsPage() {
       <div className="rounded-xl border border-gray-200 bg-white p-6">
         <h2 className="mb-1 text-sm font-semibold text-gray-900">Quick Controls</h2>
         <p className="mb-5 text-xs text-gray-400">Changes take effect immediately — no save required.</p>
-        {pauseError && <p className="mb-4 text-xs text-red-600">{pauseError}</p>}
+        {pauseError && <SectionNotice notice={{ kind: 'error', title: pauseError }} onDismiss={() => setPauseError('')} />}
         <div className="flex flex-col gap-4 sm:flex-row sm:gap-8">
           <div className="flex items-center gap-3">
             <Toggle
@@ -545,9 +532,8 @@ export function SettingsPage() {
           </div>
         </div>
         {zerodhaMsg && (
-          <p className={`mb-4 rounded-md px-3 py-2 text-sm ${
-            zerodhaMsg.type === 'success' ? 'bg-emerald-50 text-emerald-700' : 'bg-red-50 text-red-700'
-          }`}>{zerodhaMsg.text}</p>
+          <SectionNotice notice={{ kind: zerodhaMsg.type === 'success' ? 'ok' : 'error', title: zerodhaMsg.text }}
+                         onDismiss={() => setZerodhaMsg(null)} />
         )}
         <form onSubmit={handleSubmit}>
           <Field label="TOTP Secret (optional)"
@@ -583,9 +569,7 @@ export function SettingsPage() {
         </div>
 
         {botMsg && (
-          <p className={`mb-4 rounded-md px-3 py-2 text-sm ${
-            botMsg.ok ? 'bg-emerald-50 text-emerald-700' : 'bg-red-50 text-red-700'
-          }`}>{botMsg.text}</p>
+          <SectionNotice notice={{ kind: botMsg.ok ? 'ok' : 'error', title: botMsg.text }} onDismiss={() => setBotMsg(null)} />
         )}
 
         {config?.hasBotToken ? (
@@ -656,11 +640,8 @@ export function SettingsPage() {
             )}
           </div>
           {telegramTestMsg && (
-            <p className={`mb-4 rounded-md px-3 py-2 text-sm ${
-              telegramTestMsg.startsWith('Test')
-                ? 'bg-emerald-50 text-emerald-700'
-                : 'bg-red-50 text-red-700'
-            }`}>{telegramTestMsg}</p>
+            <SectionNotice notice={{ kind: telegramTestMsg.startsWith('Test') ? 'ok' : 'error', title: telegramTestMsg }}
+                           onDismiss={() => setTelegramTestMsg('')} />
           )}
           <form onSubmit={handleSubmit} className="space-y-4">
             {(telegramChats.length > 0 || form.telegramChatId) ? (
@@ -702,9 +683,7 @@ export function SettingsPage() {
       <div className="rounded-xl border border-gray-200 bg-white p-6">
         <h2 className="mb-5 text-sm font-semibold text-gray-900">Change Password</h2>
         {pwMsg && (
-          <p className={`mb-4 rounded-md px-3 py-2 text-sm ${pwMsg.ok ? 'bg-emerald-50 text-emerald-700' : 'bg-red-50 text-red-700'}`}>
-            {pwMsg.text}
-          </p>
+          <SectionNotice notice={{ kind: pwMsg.ok ? 'ok' : 'error', title: pwMsg.text }} onDismiss={() => setPwMsg(null)} />
         )}
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
           <Field label="Current Password">
@@ -740,14 +719,11 @@ export function SettingsPage() {
   }
 
   return (
-    <div className="p-4 sm:p-8">
-      <div className="mb-6">
-        <h1 className="text-xl font-semibold text-gray-950">Settings</h1>
-        <p className="text-sm text-gray-500">Configure your trading preferences and connections</p>
-      </div>
+    <div className={PAGE}>
+      <PageHeader title="Settings" subtitle="Trading preferences, connections and your account." />
 
       {/* Tab bar */}
-      <div className="mb-6 flex gap-1 border-b border-gray-200">
+      <div className="mb-6 mt-4 flex gap-1 border-b border-gray-200">
         {TABS.map(tab => (
           <button
             key={tab.id}

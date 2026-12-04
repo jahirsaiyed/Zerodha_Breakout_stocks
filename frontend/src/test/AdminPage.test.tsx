@@ -1,0 +1,62 @@
+import { describe, it, expect, beforeEach } from 'vitest'
+import { screen } from '@testing-library/react'
+import { Route, Routes } from 'react-router-dom'
+import { AdminPage } from '../pages/AdminPage'
+import { renderWithAuth, ADMIN_USER, REGULAR_USER } from './helpers'
+import api from '../lib/api'
+import type { AdminUser, HealthResponse } from '../lib/types'
+
+vi.mock('../lib/api', () => ({ default: { get: vi.fn(), post: vi.fn(), put: vi.fn(), delete: vi.fn(), patch: vi.fn() } }))
+
+const USERS: AdminUser[] = [
+  { id: 1, name: 'Admin', email: 'admin@test.com', role: 'ADMIN', active: true, createdAt: '2026-01-01T00:00:00Z' },
+  { id: 2, name: 'Alice', email: 'alice@test.com', role: 'USER', active: false, createdAt: '2026-02-01T00:00:00Z' },
+]
+
+const HEALTH: HealthResponse = {
+  instrumentCacheSize: 2500, instrumentCacheLoaded: true,
+  lastSyncAt: '2026-12-04T03:30:00Z', lastSyncAdded: 3, lastSyncModified: 1,
+  zerodhaStatuses: [
+    { userId: 1, email: 'admin@test.com', connected: true },
+    { userId: 2, email: 'alice@test.com', connected: false },
+  ],
+}
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  localStorage.clear()
+  ;(api.get as ReturnType<typeof vi.fn>).mockImplementation((url: string) => {
+    if (url === '/admin/users') return Promise.resolve({ data: { data: USERS } })
+    if (url === '/admin/health') return Promise.resolve({ data: { data: HEALTH } })
+    return Promise.reject(new Error(`Unexpected GET ${url}`))
+  })
+})
+
+describe('AdminPage', () => {
+  it('shows system health as a summary and each user’s Zerodha connection', async () => {
+    renderWithAuth(<AdminPage />, { user: ADMIN_USER })
+    await screen.findByText('Alice')
+
+    const strip = await screen.findByRole('region', { name: 'System health' })
+    expect(strip).toHaveTextContent('Zerodha connected1 / 2')
+    expect(strip).toHaveTextContent('3 added · 1 modified')
+    expect(strip).toHaveTextContent('Users21 disabled')
+
+    const headers = Array.from(document.querySelectorAll('table thead th')).map(th => th.textContent)
+    expect(headers).toEqual(['Name', 'Email', 'Role', 'Status', 'Zerodha', 'Joined', 'Actions'])
+    expect(screen.getByText('Not connected')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Enable' })).toBeInTheDocument()
+  })
+
+  it('redirects non-admins without calling the admin APIs', async () => {
+    renderWithAuth(
+      <Routes>
+        <Route path="/" element={<p>Home</p>} />
+        <Route path="*" element={<AdminPage />} />
+      </Routes>,
+      { user: REGULAR_USER, initialPath: '/admin' },
+    )
+    expect(await screen.findByText('Home')).toBeInTheDocument()
+    expect(api.get).not.toHaveBeenCalled()
+  })
+})
