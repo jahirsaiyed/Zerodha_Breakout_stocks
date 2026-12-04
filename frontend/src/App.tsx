@@ -10,6 +10,7 @@ import { LoginPage } from './pages/LoginPage'
 import { DashboardPage } from './pages/DashboardPage'
 import { PositionsPage } from './pages/PositionsPage'
 import { SignalsPage } from './pages/SignalsPage'
+import { InstagramPage } from './pages/InstagramPage'
 import { OrdersPage } from './pages/OrdersPage'
 import { SettingsPage } from './pages/SettingsPage'
 import { AdminPage } from './pages/AdminPage'
@@ -34,6 +35,7 @@ function AppRoutes() {
             <Route path="/"          element={<DashboardPage />} />
             <Route path="/positions" element={<PositionsPage />} />
             <Route path="/signals"   element={<SignalsPage />} />
+            <Route path="/instagram" element={<InstagramPage />} />
             <Route path="/history"   element={<Suspense fallback={<div className="p-8 text-sm text-gray-400">Loading…</div>}><HistoryPage /></Suspense>} />
             <Route path="/orders"    element={<OrdersPage />} />
             <Route path="/settings"  element={<SettingsPage />} />

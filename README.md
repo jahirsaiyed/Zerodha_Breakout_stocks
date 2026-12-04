@@ -5,6 +5,7 @@ A private, self-hosted portfolio management system for Indian equity breakout tr
 ## What It Does
 
 - **Signal tracking** — Add breakout signals manually or sync from a Google Sheet
+- **Instagram signals** — Import the trade setups Breakout Desk reads from Instagram chart posts (its *Export JSON* file) into the Instagram tab, then add the ones you pick to Signals (final target; closing basis from the stop note or chart timeframe)
 - **Automated order placement** — Entry limit orders and GTT OCO (target + stop-loss) orders through Zerodha
 - **Live P&L** — Real-time LTP and unrealised P&L via Zerodha market quotes
 - **Trade history** — Cumulative P&L chart and closed-trade log
@@ -144,6 +145,9 @@ Key endpoint groups:
 | `DELETE /api/auth/logout` | Invalidate session |
 | `GET /api/signals` | List / manage trading signals |
 | `POST /api/signals/sync` | Trigger Google Sheets sync |
+| `GET /api/instagram/trades` | Imported Instagram setups, with their linked signal |
+| `POST /api/instagram/import` | Import a Breakout Desk export file (upserts; never deletes) |
+| `POST /api/instagram/trades/add-to-signals` | Create signals from selected setups (per-row results) |
 | `GET /api/portfolio/positions` | Positions (all or by status) |
 | `GET /api/portfolio/positions/live` | Positions with live LTP |
 | `POST /api/portfolio/positions/{id}/cancel` | Cancel a pending entry order |
@@ -185,10 +189,10 @@ system level.
 ## Running Tests
 
 ```bash
-# Backend (196 tests)
+# Backend (347 tests)
 cd backend && ./mvnw test
 
-# Frontend (12 tests)
+# Frontend (62 tests)
 cd frontend && npm test
 
 # Frontend with coverage
