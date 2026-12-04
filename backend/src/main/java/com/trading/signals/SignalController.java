@@ -64,9 +64,9 @@ public class SignalController {
         }
 
         List<String> symbols = active.stream().map(Signal::getSymbol).distinct().toList();
-        Map<String, BigDecimal> prices = googleFinancePriceService.getPrices(symbols);
+        Map<String, BigDecimal> prices = googleFinancePriceService.getPricesFast(symbols);
 
-        List<ScoredSignal> ranked = scoringService.rank(active, prices);
+        List<ScoredSignal> ranked = scoringService.rankWithPrices(active, prices);
         Map<Long, Integer> rankMap = new HashMap<>();
         for (int i = 0; i < ranked.size(); i++) {
             rankMap.put(ranked.get(i).signal().getId(), i + 1);

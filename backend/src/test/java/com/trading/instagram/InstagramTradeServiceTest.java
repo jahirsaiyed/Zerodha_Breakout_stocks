@@ -75,7 +75,7 @@ class InstagramTradeServiceTest {
         when(tradeRepository.findDistinctSymbols()).thenReturn(List.of("FORTIS", "NOTREAL"));
         Map<String, BigDecimal> prices = new LinkedHashMap<>();
         prices.put("FORTIS", new BigDecimal("851.40"));
-        when(priceService.getPrices(List.of("FORTIS", "NOTREAL"))).thenReturn(prices);
+        when(priceService.getPricesFast(List.of("FORTIS", "NOTREAL"))).thenReturn(prices);
 
         assertThat(service.quotes()).containsExactly(new InstagramQuote("FORTIS", new BigDecimal("851.40")));
     }
@@ -84,7 +84,7 @@ class InstagramTradeServiceTest {
     @DisplayName("quotes is empty when there are no setups")
     void quotes_noSetups() {
         when(tradeRepository.findDistinctSymbols()).thenReturn(List.of());
-        when(priceService.getPrices(List.of())).thenReturn(Map.of());
+        when(priceService.getPricesFast(List.of())).thenReturn(Map.of());
 
         assertThat(service.quotes()).isEmpty();
     }

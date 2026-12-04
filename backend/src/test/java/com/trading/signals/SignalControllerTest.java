@@ -199,8 +199,8 @@ class SignalControllerTest {
                 .riskRewardRatio(new BigDecimal("2.0000"))
                 .source(SignalSource.MANUAL).status(SignalStatus.ACTIVE).build();
         when(signalService.findActiveSignals()).thenReturn(List.of(sig));
-        when(googleFinancePriceService.getPrices(any())).thenReturn(Map.of());
-        when(scoringService.rank(any(), any())).thenReturn(List.of());
+        when(googleFinancePriceService.getPricesFast(any())).thenReturn(Map.of());
+        when(scoringService.rankWithPrices(any(), any())).thenReturn(List.of());
 
         mockMvc.perform(get("/api/signals/quotes"))
                 .andExpect(status().isOk())
@@ -218,8 +218,8 @@ class SignalControllerTest {
                 .riskRewardRatio(new BigDecimal("2.0000"))
                 .source(SignalSource.MANUAL).status(SignalStatus.ACTIVE).build();
         when(signalService.findActiveSignals()).thenReturn(List.of(sig));
-        when(googleFinancePriceService.getPrices(any())).thenReturn(Map.of("RELIANCE", new BigDecimal("103")));
-        when(scoringService.rank(any(), any())).thenReturn(List.of());
+        when(googleFinancePriceService.getPricesFast(any())).thenReturn(Map.of("RELIANCE", new BigDecimal("103")));
+        when(scoringService.rankWithPrices(any(), any())).thenReturn(List.of());
 
         mockMvc.perform(get("/api/signals/quotes"))
                 .andExpect(status().isOk())

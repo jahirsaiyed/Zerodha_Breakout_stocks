@@ -63,7 +63,7 @@ public class InstagramTradeService {
      */
     public List<InstagramQuote> quotes() {
         List<String> symbols = tradeRepository.findDistinctSymbols();
-        return priceService.getPrices(symbols).entrySet().stream()
+        return priceService.getPricesFast(symbols).entrySet().stream()
                 .map(e -> new InstagramQuote(e.getKey(), e.getValue()))
                 .toList();
     }
