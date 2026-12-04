@@ -34,7 +34,20 @@ USER appuser
 
 EXPOSE 9006
 
-# The JVM defaults to a max heap of 25% of container memory (~128 MB on a 512 MB Render
-# instance), which ran out under load. 60% leaves room for metaspace, code cache and threads.
-# On OOM, exit so the platform restarts the service instead of leaving it half-alive.
-ENTRYPOINT ["java", "-XX:MaxRAMPercentage=60", "-XX:+ExitOnOutOfMemoryError", "-jar", "app.jar"]
+# JVM tuned for a small container (Render free: 512 MB, a fraction of one CPU). The whole
+# process, not just the heap, must fit in the container or it is killed, so the heap is half of
+# memory and the other big areas are capped. Measured at startup: metaspace ~74 MB, total ~290 MB
+# committed; with the heap full, ~415 MB.
+#   MaxRAMPercentage=50        max heap 256 MB on 512 MB (the JVM default of 25% gave 128 MB and ran out)
+#   InitialRAMPercentage=25    start at 128 MB so startup doesn't GC repeatedly while the heap grows
+#   UseSerialGC                least memory and CPU overhead on one small CPU; pauses are tiny at this heap size
+#   TieredStopAtLevel=1        C1 compiler only: faster startup and less CPU and code cache; this app is I/O bound
+#   Xss512k                    half the default 1 MB stack per platform thread (Tomcat can run up to 200)
+#   MaxMetaspaceSize=160m      cap class metadata (uses ~74 MB) so a leak fails fast, not by container kill
+#   ReservedCodeCacheSize=48m  C1-only code needs far less than the 240 MB default reservation
+#   MaxDirectMemorySize=32m    cap NIO buffers (default would be another 256 MB)
+#   ExitOnOutOfMemoryError     exit on OOM so the platform restarts the service instead of leaving it half-alive
+# Override on the host by setting JAVA_TOOL_OPTIONS (it replaces this whole list), e.g. on a larger plan.
+ENV JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=50 -XX:InitialRAMPercentage=25 -XX:+UseSerialGC -XX:TieredStopAtLevel=1 -Xss512k -XX:MaxMetaspaceSize=160m -XX:ReservedCodeCacheSize=48m -XX:MaxDirectMemorySize=32m -XX:+ExitOnOutOfMemoryError"
+
+ENTRYPOINT ["java", "-jar", "app.jar"]
