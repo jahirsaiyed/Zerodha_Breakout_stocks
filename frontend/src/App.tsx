@@ -7,6 +7,8 @@ import { AdminRoute } from './components/AdminRoute'
 import { ErrorBoundary } from './components/ErrorBoundary'
 import { Layout } from './components/Layout'
 import { LoginPage } from './pages/LoginPage'
+import { ForgotPasswordPage } from './pages/ForgotPasswordPage'
+import { ResetPasswordPage } from './pages/ResetPasswordPage'
 import { DashboardPage } from './pages/DashboardPage'
 import { PositionsPage } from './pages/PositionsPage'
 import { SignalsPage } from './pages/SignalsPage'
@@ -29,6 +31,8 @@ function AppRoutes() {
     <AuthProvider>
       <Routes>
         <Route path="/login" element={<LoginPage />} />
+        <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+        <Route path="/reset-password" element={<ResetPasswordPage />} />
         <Route path="/zerodha/callback" element={<ZerodhaCallbackPage />} />
         <Route element={<ProtectedRoute />}>
           <Route element={<Layout />}>

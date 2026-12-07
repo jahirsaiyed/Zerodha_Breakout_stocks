@@ -11,11 +11,12 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Limits login attempts to {@value MAX_ATTEMPTS} per minute per client IP.
- * Only applied to {@code POST /api/auth/login}.
+ * Limits attempts to {@value MAX_ATTEMPTS} per minute per client IP, counted separately for
+ * login and for each password-reset endpoint. Only applied to those {@code POST} paths.
  * Returns HTTP 429 with a JSON error body when the limit is exceeded.
  */
 @Slf4j
@@ -25,31 +26,33 @@ public class LoginRateLimitFilter extends OncePerRequestFilter {
 
     private static final int MAX_ATTEMPTS = 10;
     private static final long WINDOW_MS = 60_000;
-    private static final String LOGIN_PATH = "/api/auth/login";
+    private static final Set<String> LIMITED_PATHS =
+            Set.of("/api/auth/login", "/api/auth/password/forgot", "/api/auth/password/reset");
 
-    /** Map of IP → [windowStartMs, attemptCount] */
+    /** Map of "path|IP" → [windowStartMs, attemptCount] */
     private final ConcurrentHashMap<String, long[]> buckets = new ConcurrentHashMap<>();
 
     @Override
     protected void doFilterInternal(HttpServletRequest req, HttpServletResponse res,
                                     FilterChain chain) throws ServletException, IOException {
-        if ("POST".equalsIgnoreCase(req.getMethod()) && LOGIN_PATH.equals(req.getRequestURI())) {
+        String path = req.getRequestURI();
+        if ("POST".equalsIgnoreCase(req.getMethod()) && LIMITED_PATHS.contains(path)) {
             String ip = clientIp(req);
-            long count = increment(ip);
+            long count = increment(path + "|" + ip);
             if (count > MAX_ATTEMPTS) {
-                log.warn("Login rate limit exceeded for IP {}", ip);
+                log.warn("Rate limit exceeded for {} from IP {}", path, ip);
                 res.setStatus(429);
                 res.setContentType("application/json");
-                res.getWriter().write("{\"success\":false,\"error\":\"Too many login attempts — try again in a minute.\"}");
+                res.getWriter().write("{\"success\":false,\"error\":\"Too many attempts — try again in a minute.\"}");
                 return;
             }
         }
         chain.doFilter(req, res);
     }
 
-    private long increment(String ip) {
+    private long increment(String key) {
         long now = System.currentTimeMillis();
-        long[] bucket = buckets.compute(ip, (k, v) -> {
+        long[] bucket = buckets.compute(key, (k, v) -> {
             if (v == null || now - v[0] > WINDOW_MS) {
                 return new long[]{now, 1};
             }

@@ -30,6 +30,7 @@ class AuthControllerTest {
     @Autowired MockMvc mockMvc;
     @Autowired ObjectMapper objectMapper;
     @MockBean AuthService authService;
+    @MockBean com.trading.auth.reset.PasswordResetService passwordResetService;
     @MockBean JwtUtil jwtUtil;  // JwtFilter depends on this
 
     @Test
@@ -71,5 +72,54 @@ class AuthControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true));
         verify(authService).logout(any());
+    }
+
+    @Test
+    void forgotPassword_isPublicAndAlwaysAnswersTheSame() throws Exception {
+        mockMvc.perform(post("/api/auth/password/forgot")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"email\":\"someone@test.com\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data").value(AuthController.RESET_REQUESTED_MESSAGE));
+        verify(passwordResetService).requestReset("someone@test.com");
+    }
+
+    @Test
+    void forgotPassword_rejectsInvalidEmail() throws Exception {
+        mockMvc.perform(post("/api/auth/password/forgot")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"email\":\"nope\"}"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void resetPassword_isPublicAndSetsThePassword() throws Exception {
+        mockMvc.perform(post("/api/auth/password/reset")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"token\":\"abc\",\"newPassword\":\"longenough1\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true));
+        verify(passwordResetService).resetPassword("abc", "longenough1");
+    }
+
+    @Test
+    void resetPassword_rejectsShortPassword() throws Exception {
+        mockMvc.perform(post("/api/auth/password/reset")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"token\":\"abc\",\"newPassword\":\"short\"}"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void resetPassword_badLinkReturns400WithMessage() throws Exception {
+        org.mockito.Mockito.doThrow(new IllegalArgumentException("This reset link is invalid or has expired."))
+                .when(passwordResetService).resetPassword(any(), any());
+
+        mockMvc.perform(post("/api/auth/password/reset")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"token\":\"bad\",\"newPassword\":\"longenough1\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("This reset link is invalid or has expired."));
     }
 }

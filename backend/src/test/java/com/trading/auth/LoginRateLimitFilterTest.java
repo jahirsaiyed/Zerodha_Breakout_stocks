@@ -65,7 +65,7 @@ class LoginRateLimitFilterTest {
         filter.doFilter(req, res, chain);
 
         assertThat(res.getStatus()).isEqualTo(429);
-        assertThat(res.getContentAsString()).contains("Too many login attempts");
+        assertThat(res.getContentAsString()).contains("Too many attempts");
         assertThat(chain.getRequest()).isNull(); // chain was NOT invoked
     }
 
@@ -129,5 +129,29 @@ class LoginRateLimitFilterTest {
         MockFilterChain chain = new MockFilterChain();
         filter.doFilter(req, res, chain);
         assertThat(res.getStatus()).isEqualTo(200);
+    }
+
+    @Test
+    @DisplayName("Forgot-password POSTs are limited too, in a bucket separate from login")
+    void forgotPassword_limitedSeparatelyFromLogin() throws Exception {
+        for (int i = 0; i < 10; i++) {
+            MockHttpServletRequest req = new MockHttpServletRequest("POST", "/api/auth/password/forgot");
+            req.setRemoteAddr("9.9.9.9");
+            filter.doFilter(req, new MockHttpServletResponse(), new MockFilterChain());
+        }
+
+        MockHttpServletRequest blocked = new MockHttpServletRequest("POST", "/api/auth/password/forgot");
+        blocked.setRemoteAddr("9.9.9.9");
+        MockHttpServletResponse blockedRes = new MockHttpServletResponse();
+        filter.doFilter(blocked, blockedRes, new MockFilterChain());
+        assertThat(blockedRes.getStatus()).isEqualTo(429);
+
+        MockHttpServletRequest login = new MockHttpServletRequest("POST", "/api/auth/login");
+        login.setRemoteAddr("9.9.9.9");
+        MockHttpServletResponse loginRes = new MockHttpServletResponse();
+        MockFilterChain loginChain = new MockFilterChain();
+        filter.doFilter(login, loginRes, loginChain);
+        assertThat(loginRes.getStatus()).isEqualTo(200);
+        assertThat(loginChain.getRequest()).isNotNull();
     }
 }
