@@ -22,3 +22,6 @@ Thumbs.db
 
 .vercel
 .env*
+
+# Raw app screenshots (unredacted personal data); redacted copies live in frontend/public/guide-assets/
+/screenshots/
