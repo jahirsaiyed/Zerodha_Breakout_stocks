@@ -7,6 +7,8 @@ import { AdminRoute } from './components/AdminRoute'
 import { ErrorBoundary } from './components/ErrorBoundary'
 import { Layout } from './components/Layout'
 import { LoginPage } from './pages/LoginPage'
+import { ForgotPasswordPage } from './pages/ForgotPasswordPage'
+import { ResetPasswordPage } from './pages/ResetPasswordPage'
 import { DashboardPage } from './pages/DashboardPage'
 import { PositionsPage } from './pages/PositionsPage'
 import { SignalsPage } from './pages/SignalsPage'
@@ -20,6 +22,9 @@ import { ZerodhaCallbackPage } from './pages/ZerodhaCallbackPage'
 // bloat the initial bundle for users who never visit the History tab.
 const HistoryPage = lazy(() => import('./pages/HistoryPage').then(m => ({ default: m.HistoryPage })))
 
+// Lazy-load the user guide: it's public, text-heavy and rarely needed by signed-in users.
+const GuidePage = lazy(() => import('./pages/GuidePage').then(m => ({ default: m.GuidePage })))
+
 const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: 1, staleTime: 60_000 } },
 })
@@ -29,7 +34,11 @@ function AppRoutes() {
     <AuthProvider>
       <Routes>
         <Route path="/login" element={<LoginPage />} />
+        <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+        <Route path="/reset-password" element={<ResetPasswordPage />} />
         <Route path="/zerodha/callback" element={<ZerodhaCallbackPage />} />
+        <Route path="/guide" element={<Suspense fallback={null}><GuidePage /></Suspense>} />
+        <Route path="/guide/:slug" element={<Suspense fallback={null}><GuidePage /></Suspense>} />
         <Route element={<ProtectedRoute />}>
           <Route element={<Layout />}>
             <Route path="/"          element={<DashboardPage />} />

@@ -36,9 +36,12 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(
                             "/api/auth/login", "/api/auth/logout", "/api/auth/health",
-                            "/api/auth/token", "/api/auth/refresh", "/api/auth/revoke"
+                            "/api/auth/token", "/api/auth/refresh", "/api/auth/revoke",
+                            "/api/auth/password/forgot", "/api/auth/password/reset"
                         ).permitAll()
                         .requestMatchers("/api/zerodha/callback").permitAll()
+                        // Mailjet event callbacks: checked against their own basic-auth credentials.
+                        .requestMatchers(org.springframework.http.HttpMethod.POST, "/api/webhooks/mailjet").permitAll()
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")
                         .requestMatchers("/actuator/health").permitAll()
                         .requestMatchers("/swagger-ui/**", "/swagger-ui.html", "/v3/api-docs/**").permitAll()

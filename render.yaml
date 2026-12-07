@@ -52,7 +52,22 @@ services:
       - key: COOKIE_SECURE
         value: "true"
       - key: FRONTEND_URL
-        sync: false   # e.g. https://your-app.vercel.app  (used for Zerodha OAuth redirect)
+        sync: false   # e.g. https://your-app.vercel.app  (Zerodha OAuth redirect + password-reset links)
+
+      # ── Email via Mailjet (optional): forgot-password links for users without a Telegram bot ──
+      - key: MAILJET_API_KEY
+        sync: false
+      - key: MAILJET_SECRET_KEY
+        sync: false
+      - key: MAIL_FROM
+        sync: false   # a sender address verified in Mailjet, e.g. no-reply@yourdomain.com
+      - key: MAIL_FROM_NAME
+        value: Breakout
+      # Event webhook URL to register in Mailjet: https://USER:PASSWORD@<this-service>/api/webhooks/mailjet
+      - key: MAILJET_WEBHOOK_USERNAME
+        sync: false
+      - key: MAILJET_WEBHOOK_PASSWORD
+        sync: false
 
       # ── Zerodha Kite Connect ─────────────────────────────────────────────────
       - key: ZERODHA_API_KEY

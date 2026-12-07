@@ -1,9 +1,10 @@
 import { useState } from 'react'
 import type { FormEvent } from 'react'
-import { Navigate, useNavigate } from 'react-router-dom'
+import { Link, Navigate, useNavigate } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import { useAuth } from '../contexts/AuthContext'
 import api from '../lib/api'
+import { AuthShell, authButtonCls, authInputCls } from '../components/auth/AuthShell'
 
 export function LoginPage() {
   const { user } = useAuth()
@@ -34,38 +35,35 @@ export function LoginPage() {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-gray-50">
-      <div className="w-full max-w-sm">
-        <div className="mb-8 text-center">
-          <h1 className="text-2xl font-semibold text-gray-950">
-            Breakout<span className="text-accent-500">.</span>
-          </h1>
-          <p className="mt-1 text-sm text-gray-500">Sign in to your account</p>
+    <AuthShell subtitle="Sign in to your account" footer={
+      <Link to="/guide" className="inline-flex items-center gap-1.5 font-medium text-accent-600 hover:text-accent-700">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
+          <path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2V5z M8 7h7" />
+        </svg>
+        New to Breakout? Read the user guide
+      </Link>
+    }>
+      <form onSubmit={handleSubmit} className="space-y-4">
+        <div>
+          <label htmlFor="login-email" className="mb-1 block text-sm font-medium text-gray-700">Email</label>
+          <input id="login-email" name="email" type="email" required autoFocus autoComplete="email"
+            className={authInputCls} />
         </div>
-
-        <div className="rounded-xl border border-gray-200 bg-surface p-8">
-          <form onSubmit={handleSubmit} className="space-y-4">
-            <div>
-              <label className="mb-1 block text-sm font-medium text-gray-700">Email</label>
-              <input name="email" type="email" required autoFocus
-                className="w-full rounded-md border border-gray-200 px-3 py-2 text-sm
-                           focus:border-accent-400 focus:outline-none focus:ring-1 focus:ring-accent-400" />
-            </div>
-            <div>
-              <label className="mb-1 block text-sm font-medium text-gray-700">Password</label>
-              <input name="password" type="password" required
-                className="w-full rounded-md border border-gray-200 px-3 py-2 text-sm
-                           focus:border-accent-400 focus:outline-none focus:ring-1 focus:ring-accent-400" />
-            </div>
-            {error && <p className="text-sm text-red-600">{error}</p>}
-            <button type="submit" disabled={loading}
-              className="w-full rounded-md bg-accent-fill py-2.5 text-sm font-medium text-white
-                         transition-colors hover:bg-accent-fill-hover disabled:opacity-60">
-              {loading ? 'Signing in…' : 'Sign In'}
-            </button>
-          </form>
+        <div>
+          <div className="mb-1 flex items-baseline justify-between">
+            <label htmlFor="login-password" className="block text-sm font-medium text-gray-700">Password</label>
+            <Link to="/forgot-password" className="text-xs font-medium text-accent-600 hover:text-accent-700">
+              Forgot password?
+            </Link>
+          </div>
+          <input id="login-password" name="password" type="password" required autoComplete="current-password"
+            className={authInputCls} />
         </div>
-      </div>
-    </div>
+        {error && <p className="text-sm text-red-600">{error}</p>}
+        <button type="submit" disabled={loading} className={authButtonCls}>
+          {loading ? 'Signing in…' : 'Sign In'}
+        </button>
+      </form>
+    </AuthShell>
   )
 }
