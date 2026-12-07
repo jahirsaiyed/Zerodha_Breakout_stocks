@@ -35,7 +35,14 @@ export function LoginPage() {
   }
 
   return (
-    <AuthShell subtitle="Sign in to your account">
+    <AuthShell subtitle="Sign in to your account" footer={
+      <Link to="/guide" className="inline-flex items-center gap-1.5 font-medium text-accent-600 hover:text-accent-700">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
+          <path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2V5z M8 7h7" />
+        </svg>
+        New to Breakout? Read the user guide
+      </Link>
+    }>
       <form onSubmit={handleSubmit} className="space-y-4">
         <div>
           <label htmlFor="login-email" className="mb-1 block text-sm font-medium text-gray-700">Email</label>
