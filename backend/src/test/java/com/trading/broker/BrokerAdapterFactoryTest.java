@@ -17,6 +17,7 @@ class BrokerAdapterFactoryTest {
 
     @Mock ZerodhaProperties props;
     @Mock EncryptionUtil encryptionUtil;
+    @Mock com.trading.signals.InstrumentCacheService instrumentCache;
 
     private BrokerAdapterFactory factory;
 
@@ -25,7 +26,7 @@ class BrokerAdapterFactoryTest {
         lenient().when(props.getBaseUrl()).thenReturn("https://api.kite.trade");
         lenient().when(props.getConnectTimeoutMs()).thenReturn(10_000);
         lenient().when(props.getReadTimeoutMs()).thenReturn(30_000);
-        factory = new BrokerAdapterFactory(props, encryptionUtil);
+        factory = new BrokerAdapterFactory(props, encryptionUtil, instrumentCache);
     }
 
     @Test
