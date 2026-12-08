@@ -2,6 +2,7 @@ package com.trading.users;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.trading.auth.JwtUtil;
+import com.trading.auth.reset.PasswordResetService;
 import com.trading.portfolio.PortfolioEngine;
 import com.trading.signals.InstrumentCacheService;
 import com.trading.signals.SignalSyncLog;
@@ -14,6 +15,7 @@ import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.context.annotation.Import;
 import org.springframework.data.domain.Pageable;
+import org.springframework.http.MediaType;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
@@ -23,6 +25,7 @@ import java.util.List;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -43,6 +46,7 @@ class AdminControllerTest {
     @MockBean InstrumentCacheService instrumentCacheService;
     @MockBean PortfolioEngine portfolioEngine;
     @MockBean JwtUtil jwtUtil;
+    @MockBean PasswordResetService passwordResetService;
 
     // ── GET /admin/health ─────────────────────────────────────────────────────
 
@@ -124,5 +128,44 @@ class AdminControllerTest {
                 .andExpect(jsonPath("$.success").value(true));
 
         verify(userService).setUserActive(1L, false);
+    }
+
+    // ── PUT /admin/users/{id}/password ────────────────────────────────────────
+
+    @Test
+    @WithMockUser(username = "admin@test.com", roles = "ADMIN")
+    @DisplayName("PUT /admin/users/{id}/password resets the user's password")
+    void resetPassword_validRequest_returns200() throws Exception {
+        mockMvc.perform(put("/api/admin/users/2/password").with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"newPassword\":\"Temp-pass-123\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true));
+
+        verify(passwordResetService).resetByAdmin(2L, "admin@test.com", "Temp-pass-123");
+    }
+
+    @Test
+    @WithMockUser(username = "admin@test.com", roles = "ADMIN")
+    @DisplayName("PUT /admin/users/{id}/password rejects a password shorter than 8 characters")
+    void resetPassword_shortPassword_returns400() throws Exception {
+        mockMvc.perform(put("/api/admin/users/2/password").with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"newPassword\":\"short\"}"))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(passwordResetService);
+    }
+
+    @Test
+    @WithMockUser(username = "user@test.com", roles = "USER")
+    @DisplayName("PUT /admin/users/{id}/password is forbidden for non-admins")
+    void resetPassword_nonAdmin_returns403() throws Exception {
+        mockMvc.perform(put("/api/admin/users/2/password").with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"newPassword\":\"Temp-pass-123\"}"))
+                .andExpect(status().isForbidden());
+
+        verifyNoInteractions(passwordResetService);
     }
 }

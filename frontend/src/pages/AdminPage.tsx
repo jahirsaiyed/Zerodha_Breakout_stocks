@@ -1,10 +1,11 @@
-import { useMemo, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import type { ChangeEvent, FormEvent, ReactNode } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Navigate } from 'react-router-dom'
 import api from '../lib/api'
 import type { AdminUser, HealthResponse } from '../lib/types'
 import { Badge } from '../components/Badge'
+import { ResetPasswordModal } from '../components/admin/ResetPasswordModal'
 import { CustomizePanel } from '../components/CustomizePanel'
 import { useAuth } from '../contexts/AuthContext'
 import { loadColumnOrder, saveVisibleKeys } from '../lib/columnPrefs'
@@ -18,7 +19,7 @@ import { NoticeBanner, apiError, type Notice } from '../components/ui/NoticeBann
 import { PageHeader } from '../components/ui/PageHeader'
 import { SummaryStrip } from '../components/ui/SummaryStrip'
 import {
-  BTN_PRIMARY, EMPTY, PAGE, ROW_BTN_DANGER, TABLE_WRAP, TD, TH, THEAD,
+  BTN_PRIMARY, EMPTY, PAGE, ROW_BTN_DANGER, ROW_BTN_NEUTRAL, TABLE_WRAP, TD, TH, THEAD,
 } from '../components/ui/styles'
 
 const ADMIN_COLUMN_OPTIONS = DEFAULT_ADMIN_COLUMNS.map(key => ({ key, label: ADMIN_COLUMN_LABELS[key] }))
@@ -36,6 +37,7 @@ export function AdminPage() {
   const [form, setForm] = useState(EMPTY_FORM)
   const [formError, setFormError] = useState('')
   const [notice, setNotice] = useState<Notice | null>(null)
+  const [resetTarget, setResetTarget] = useState<AdminUser | null>(null)
   const [columns, setColumnsState] = useState<AdminColumnKey[]>(() =>
     loadColumnOrder(ADMIN_COLUMNS_STORAGE_KEY, DEFAULT_ADMIN_COLUMNS, DEFAULT_ADMIN_COLUMNS))
 
@@ -80,6 +82,8 @@ export function AdminPage() {
     },
     onError: e => setFormError(apiError(e, 'Failed to create user')),
   })
+
+  const closeReset = useCallback(() => setResetTarget(null), [])
 
   const connectedById = useMemo(
     () => new Map((health?.zerodhaStatuses ?? []).map(s => [s.userId, s.connected])), [health])
@@ -202,10 +206,16 @@ export function AdminPage() {
                   {columns.map(key => <td key={key} className={TD}>{columnCells[key](u)}</td>)}
                   <td className={TD}>
                     {u.id !== user?.id && (
-                      <button onClick={() => toggleActive.mutate({ id: u.id, active: !u.active })}
-                              className={u.active ? ROW_BTN_DANGER : ROW_BTN_ENABLE}>
-                        {u.active ? 'Disable' : 'Enable'}
-                      </button>
+                      <div className="flex gap-2">
+                        <button onClick={() => setResetTarget(u)} className={ROW_BTN_NEUTRAL}
+                                aria-label={`Reset password for ${u.name}`}>
+                          Reset password
+                        </button>
+                        <button onClick={() => toggleActive.mutate({ id: u.id, active: !u.active })}
+                                className={u.active ? ROW_BTN_DANGER : ROW_BTN_ENABLE}>
+                          {u.active ? 'Disable' : 'Enable'}
+                        </button>
+                      </div>
                     )}
                   </td>
                 </tr>
@@ -214,6 +224,8 @@ export function AdminPage() {
           </table>
         )}
       </div>
+
+      {resetTarget && <ResetPasswordModal target={resetTarget} onClose={closeReset} />}
     </div>
   )
 }

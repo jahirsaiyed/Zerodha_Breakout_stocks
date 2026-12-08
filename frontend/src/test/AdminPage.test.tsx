@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest'
-import { screen } from '@testing-library/react'
+import { screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { Route, Routes } from 'react-router-dom'
 import { AdminPage } from '../pages/AdminPage'
 import { renderWithAuth, ADMIN_USER, REGULAR_USER } from './helpers'
@@ -58,5 +59,51 @@ describe('AdminPage', () => {
     )
     expect(await screen.findByText('Home')).toBeInTheDocument()
     expect(api.get).not.toHaveBeenCalled()
+  })
+
+  it('lets an admin set a new password for another user', async () => {
+    ;(api.put as ReturnType<typeof vi.fn>).mockResolvedValue({ data: { success: true } })
+    renderWithAuth(<AdminPage />, { user: ADMIN_USER })
+    await screen.findByText('Alice')
+
+    // Only other users get the button — admins change their own password in Settings.
+    const buttons = screen.getAllByRole('button', { name: /reset password/i })
+    expect(buttons).toHaveLength(1)
+    await userEvent.click(buttons[0])
+
+    const dialog = screen.getByRole('dialog', { name: /reset password for alice/i })
+    await userEvent.type(within(dialog).getByLabelText(/new password/i), 'Temp-pass-123')
+    await userEvent.click(within(dialog).getByRole('button', { name: /set password/i }))
+
+    expect(api.put).toHaveBeenCalledWith('/admin/users/2/password', { newPassword: 'Temp-pass-123' })
+    expect(await within(dialog).findByText(/password changed/i)).toBeInTheDocument()
+  })
+
+  it('generates a strong password and blocks one that is too short', async () => {
+    renderWithAuth(<AdminPage />, { user: ADMIN_USER })
+    await screen.findByText('Alice')
+    await userEvent.click(screen.getByRole('button', { name: /reset password/i }))
+    const dialog = screen.getByRole('dialog')
+    const input = within(dialog).getByLabelText(/new password/i) as HTMLInputElement
+
+    await userEvent.type(input, 'short')
+    expect(within(dialog).getByRole('button', { name: /set password/i })).toBeDisabled()
+
+    await userEvent.click(within(dialog).getByRole('button', { name: /generate/i }))
+    expect(input.value.length).toBeGreaterThanOrEqual(16)
+    expect(within(dialog).getByRole('button', { name: /set password/i })).toBeEnabled()
+  })
+
+  it('shows the server error when the reset fails', async () => {
+    ;(api.put as ReturnType<typeof vi.fn>).mockRejectedValue({ response: { data: { error: 'User not found: 2' } } })
+    renderWithAuth(<AdminPage />, { user: ADMIN_USER })
+    await screen.findByText('Alice')
+    await userEvent.click(screen.getByRole('button', { name: /reset password/i }))
+    const dialog = screen.getByRole('dialog')
+
+    await userEvent.type(within(dialog).getByLabelText(/new password/i), 'Temp-pass-123')
+    await userEvent.click(within(dialog).getByRole('button', { name: /set password/i }))
+
+    expect(await within(dialog).findByText('User not found: 2')).toBeInTheDocument()
   })
 })

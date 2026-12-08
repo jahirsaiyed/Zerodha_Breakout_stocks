@@ -136,7 +136,8 @@ export function GettingStarted() {
           'Your administrator creates your account and sends you the web address. Sign in with your email and password.',
           <>Change the temporary password straight away: <Ui>Settings → Security → Change Password</Ui> (at least 8 characters).</>,
           <>Forgot it? Click <Ui>Forgot password?</Ui> on the sign-in page. A one-time reset link goes to your Telegram bot
-            if you've connected one, otherwise to your email. It works once and expires after 30 minutes.</>,
+            if you've connected one, otherwise to your email. It works once and expires after 30 minutes.
+            If neither reaches you, ask your administrator to set a new password for you from the Admin page.</>,
         ]} />
         <Shot name="settings_security" alt="Settings, Security tab" width={1232} height={947}
               caption="Settings → Security: change your password at any time." />
