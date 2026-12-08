@@ -83,7 +83,22 @@ describe('PositionsPage', () => {
 
     await waitFor(() => expect(screen.getByText('RELIANCE')).toBeInTheDocument())
     const headers = Array.from(document.querySelectorAll('table thead th')).map(th => th.textContent)
-    expect(headers).toEqual(['Symbol', 'Qty', 'Avg Entry', 'LTP', 'Unrealised P&L', 'Stop Loss', 'Target', 'To Stop', 'Stop · Entry · Target', 'GTT', 'Status', ''])
+    expect(headers).toEqual(['Symbol', 'Qty', 'Avg Entry', 'LTP', 'Unrealised P&L', 'Stop Loss', 'Target', 'To Stop', 'Stop · Entry · Target · R:R', 'GTT', 'Status', ''])
+  })
+
+  it('shows the risk:reward ratio beside the stop/entry/target ladder', async () => {
+    mockApiResponses()
+    renderPositions()
+
+    // entry 2500, stop 2400, target 2700 → 200 / 100
+    expect(await screen.findAllByText('R:R 2.0')).not.toHaveLength(0)
+  })
+
+  it('shows "No risk" once the stop has moved to breakeven', async () => {
+    mockApiResponses({ positions: [{ ...ACTIVE_POSITION, breakevenSl: 2500 }], live: [{ ...LIVE_POSITION, breakevenSl: 2500 }] })
+    renderPositions()
+
+    expect(await screen.findAllByText('No risk')).not.toHaveLength(0)
   })
 
   it('reorders active-tab columns via the customize panel and persists the order', async () => {
@@ -111,7 +126,7 @@ describe('PositionsPage', () => {
 
     await waitFor(() => expect(screen.getByText('TCS')).toBeInTheDocument())
     const headers = Array.from(document.querySelectorAll('table thead th')).map(th => th.textContent)
-    expect(headers).toEqual(['Symbol', 'Qty', 'Entry Price', 'Stop Loss', 'Target', 'Stop · Entry · Target', 'Status', ''])
+    expect(headers).toEqual(['Symbol', 'Qty', 'Entry Price', 'Stop Loss', 'Target', 'Stop · Entry · Target · R:R', 'Status', ''])
 
     await userEvent.click(screen.getByRole('button', { name: 'Customize columns' }))
     expect(screen.queryByRole('checkbox')).not.toBeInTheDocument()
@@ -139,7 +154,7 @@ describe('PositionsPage', () => {
 
     await waitFor(() => expect(screen.getByText('TCS')).toBeInTheDocument())
     const headers = Array.from(document.querySelectorAll('table thead th')).map(th => th.textContent)
-    expect(headers).toEqual(['Symbol', 'Qty', 'Entry Price', 'Stop Loss', 'Target', 'Stop · Entry · Target', 'Status', ''])
+    expect(headers).toEqual(['Symbol', 'Qty', 'Entry Price', 'Stop Loss', 'Target', 'Stop · Entry · Target · R:R', 'Status', ''])
   })
 
   it('summarises active positions: invested, unrealised P&L and money at risk to the stops', async () => {

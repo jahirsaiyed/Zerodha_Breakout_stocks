@@ -37,3 +37,10 @@ export function median(values: number[]): number | null {
 export function fmtSignedPct(n: number): string {
   return `${n >= 0 ? '+' : ''}${n.toFixed(1)}%`
 }
+
+/** Reward per unit of risk for a long trade: (target − entry) / (entry − stop). Null when the stop is at or above entry. */
+export function riskReward(entry: number | null, stop: number | null, target: number | null): number | null {
+  if (entry == null || stop == null || target == null) return null
+  const risk = entry - stop
+  return risk > 0 ? (target - entry) / risk : null
+}

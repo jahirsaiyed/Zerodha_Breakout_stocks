@@ -257,9 +257,10 @@ public class ZerodhaApiClient {
             List<Holding> result = new ArrayList<>();
             if (data.isArray()) {
                 for (JsonNode h : data) {
+                    // T1 shares (bought on the previous trading day, not yet settled) are held too.
                     result.add(new Holding(
                             h.path("tradingsymbol").asText(),
-                            h.path("quantity").asInt(),
+                            h.path("quantity").asInt() + h.path("t1_quantity").asInt(),
                             new BigDecimal(h.path("average_price").asText("0")),
                             new BigDecimal(h.path("last_price").asText("0"))
                     ));
