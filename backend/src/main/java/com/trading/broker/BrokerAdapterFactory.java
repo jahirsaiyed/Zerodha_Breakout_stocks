@@ -1,6 +1,7 @@
 package com.trading.broker;
 
 import com.trading.common.EncryptionUtil;
+import com.trading.signals.InstrumentCacheService;
 import com.trading.users.UserConfig;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -19,6 +20,7 @@ public class BrokerAdapterFactory {
 
     private final ZerodhaProperties props;
     private final EncryptionUtil encryptionUtil;
+    private final InstrumentCacheService instrumentCache;
 
     /**
      * Exchanges a Zerodha request_token for an access_token using the user's API key and secret.
@@ -50,6 +52,6 @@ public class BrokerAdapterFactory {
                 props.getConnectTimeoutMs(), props.getReadTimeoutMs());
 
         log.debug("Created ZerodhaBrokerAdapter for user config id={}", config.getId());
-        return new ZerodhaBrokerAdapter(client);
+        return new ZerodhaBrokerAdapter(client, instrumentCache::tickSize);
     }
 }

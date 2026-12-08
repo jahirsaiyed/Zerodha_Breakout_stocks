@@ -788,12 +788,12 @@ class PortfolioEngineTest {
         when(db.getUserConfigByUserId(1L)).thenReturn(Optional.of(userConfig));
         when(brokerAdapterFactory.forUser(userConfig)).thenReturn(broker);
         when(broker.getQuotes(any())).thenReturn(Map.of("RELIANCE", BigDecimal.valueOf(2250))); // below SL 2300
-        when(broker.placeMarketSellOrder(eq("RELIANCE"), anyInt(), anyString())).thenReturn("SELL999");
+        when(broker.placeMarketSellOrder(eq("RELIANCE"), anyInt(), any(BigDecimal.class), anyString())).thenReturn("SELL999");
 
         engine.checkClosingBasisStopLoss(StopLossBasis.DAILY);
 
         verify(broker).cancelGttOrder("GTT456");
-        verify(broker).placeMarketSellOrder(eq("RELIANCE"), eq(4), anyString());
+        verify(broker).placeMarketSellOrder(eq("RELIANCE"), eq(4), eq(BigDecimal.valueOf(2250)), anyString());
         verify(db).recordManualExitOrder(10L, "SELL999");
         verify(db).closePosition(eq(10L), eq(PositionStatus.CLOSED_SL), any(), any());
         verify(events).publishEvent(any(com.trading.portfolio.events.PositionClosedEvent.class));
@@ -812,7 +812,7 @@ class PortfolioEngineTest {
 
         engine.checkClosingBasisStopLoss(StopLossBasis.DAILY);
 
-        verify(broker, never()).placeMarketSellOrder(anyString(), anyInt(), anyString());
+        verify(broker, never()).placeMarketSellOrder(anyString(), anyInt(), any(BigDecimal.class), anyString());
         verify(db, never()).closePosition(any(), any(), any(), any());
     }
 
@@ -853,12 +853,12 @@ class PortfolioEngineTest {
         when(db.getUserConfigByUserId(1L)).thenReturn(Optional.of(userConfig));
         when(brokerAdapterFactory.forUser(userConfig)).thenReturn(broker);
         when(broker.getQuotes(any())).thenReturn(Map.of("RELIANCE", BigDecimal.valueOf(2380))); // 2380 < breakeven 2410
-        when(broker.placeMarketSellOrder(eq("RELIANCE"), anyInt(), anyString())).thenReturn("SELL_BREAKEVEN");
+        when(broker.placeMarketSellOrder(eq("RELIANCE"), anyInt(), any(BigDecimal.class), anyString())).thenReturn("SELL_BREAKEVEN");
 
         engine.checkClosingBasisStopLoss(StopLossBasis.DAILY);
 
         // Should sell because LTP < breakevenSl, even though LTP > signal.stopLoss
-        verify(broker).placeMarketSellOrder(eq("RELIANCE"), eq(4), anyString());
+        verify(broker).placeMarketSellOrder(eq("RELIANCE"), eq(4), eq(BigDecimal.valueOf(2380)), anyString());
         verify(db).closePosition(eq(10L), eq(PositionStatus.CLOSED_SL), any(), any());
     }
 
@@ -874,11 +874,11 @@ class PortfolioEngineTest {
         when(broker.getQuotes(any())).thenThrow(new BrokerTokenException("Insufficient permission for that call."));
         when(livePriceService.getLivePrices(eq(userConfig), eq(Set.of("RELIANCE"))))
                 .thenReturn(Map.of("RELIANCE", BigDecimal.valueOf(2250))); // below SL 2300
-        when(broker.placeMarketSellOrder(eq("RELIANCE"), anyInt(), anyString())).thenReturn("SELL999");
+        when(broker.placeMarketSellOrder(eq("RELIANCE"), anyInt(), any(BigDecimal.class), anyString())).thenReturn("SELL999");
 
         engine.checkClosingBasisStopLoss(StopLossBasis.DAILY);
 
-        verify(broker).placeMarketSellOrder(eq("RELIANCE"), eq(4), anyString());
+        verify(broker).placeMarketSellOrder(eq("RELIANCE"), eq(4), eq(BigDecimal.valueOf(2250)), anyString());
         verify(db).closePosition(eq(10L), eq(PositionStatus.CLOSED_SL), any(), any());
     }
 
@@ -896,7 +896,7 @@ class PortfolioEngineTest {
 
         engine.checkClosingBasisStopLoss(StopLossBasis.DAILY);
 
-        verify(broker, never()).placeMarketSellOrder(anyString(), anyInt(), anyString());
+        verify(broker, never()).placeMarketSellOrder(anyString(), anyInt(), any(BigDecimal.class), anyString());
         verify(db, never()).closePosition(any(), any(), any(), any());
     }
 

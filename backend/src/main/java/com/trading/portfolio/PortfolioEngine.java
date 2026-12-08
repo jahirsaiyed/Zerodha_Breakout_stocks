@@ -652,7 +652,8 @@ public class PortfolioEngine {
 
         String tag = "pos_" + pos.getId() + "_sl";
         try {
-            String sellOrderId = broker.placeMarketSellOrder(pos.getSymbol(), pos.getQuantity(), tag);
+            // Protected sell (limit just under LTP): Kite's API rejects bare MARKET orders.
+            String sellOrderId = broker.placeMarketSellOrder(pos.getSymbol(), pos.getQuantity(), ltp, tag);
             db.recordManualExitOrder(pos.getId(), sellOrderId);
             log.info("[SL-{}] market sell placed pos={} symbol={} qty={} order={}",
                     basis, pos.getId(), pos.getSymbol(), pos.getQuantity(), sellOrderId);

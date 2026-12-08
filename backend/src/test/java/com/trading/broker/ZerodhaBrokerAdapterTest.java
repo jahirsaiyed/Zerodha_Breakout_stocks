@@ -214,4 +214,55 @@ class ZerodhaBrokerAdapterTest {
                 .isInstanceOf(BrokerTokenException.class)
                 .hasMessage("Token expired");
     }
+
+    // ── tick sizes ───────────────────────────────────────────────────────────
+
+    @Test
+    @DisplayName("protected sell is priced on the stock's own tick from the instrument list")
+    void protectedSell_usesInstrumentTick() {
+        ZerodhaBrokerAdapter withTicks = new ZerodhaBrokerAdapter(apiClient,
+                symbol -> java.util.Optional.of(new BigDecimal("0.10")));
+        when(apiClient.placeLimitSellOrder("RANEHOLDIN", 31, new BigDecimal("1546.20"), "exit_1")).thenReturn("o1");
+
+        String id = withTicks.placeMarketSellOrder("RANEHOLDIN", 31, new BigDecimal("1561.87"), "exit_1");
+
+        assertThat(id).isEqualTo("o1");
+    }
+
+    @Test
+    @DisplayName("protected sell falls back to NSE price-band ticks when the stock isn't in the instrument list")
+    void protectedSell_fallsBackToBandTick() {
+        when(apiClient.placeLimitSellOrder(eq("RANEHOLDIN"), eq(31), any(), eq("exit_1"))).thenReturn("o1");
+
+        adapter.placeMarketSellOrder("RANEHOLDIN", 31, new BigDecimal("1561.87"), "exit_1");
+
+        verify(apiClient).placeLimitSellOrder("RANEHOLDIN", 31, new BigDecimal("1546.20"), "exit_1");
+    }
+
+    @Test
+    @DisplayName("entry buy limit is rounded up to the tick")
+    void limitBuy_roundedUpToTick() {
+        ZerodhaBrokerAdapter withTicks = new ZerodhaBrokerAdapter(apiClient,
+                symbol -> java.util.Optional.of(new BigDecimal("0.10")));
+
+        withTicks.placeLimitOrder("RANEHOLDIN", 5, new BigDecimal("1561.87"), "pos_1");
+
+        verify(apiClient).placeLimitOrder("RANEHOLDIN", 5, new BigDecimal("1561.90"), "pos_1");
+    }
+
+    @Test
+    @DisplayName("GTT target is rounded down and the stop trigger up, both to the tick")
+    void gttPrices_roundedToTick() {
+        ZerodhaBrokerAdapter withTicks = new ZerodhaBrokerAdapter(apiClient,
+                symbol -> java.util.Optional.of(new BigDecimal("0.10")));
+        when(apiClient.getQuotes(List.of("RANEHOLDIN"))).thenReturn(Map.of("RANEHOLDIN", new BigDecimal("1561.87")));
+
+        withTicks.placeGttOcoOrder("RANEHOLDIN", 5, new BigDecimal("1480.33"), new BigDecimal("1720.47"), "pos_1");
+        withTicks.placeGttTargetOrder("RANEHOLDIN", 5, new BigDecimal("1720.47"), "pos_1");
+
+        verify(apiClient).placeGttOcoOrder("RANEHOLDIN", 5, new BigDecimal("1480.40"), new BigDecimal("1720.40"),
+                new BigDecimal("1561.87"), "pos_1");
+        verify(apiClient).placeGttTargetOrder("RANEHOLDIN", 5, new BigDecimal("1720.40"),
+                new BigDecimal("1561.87"), "pos_1");
+    }
 }
