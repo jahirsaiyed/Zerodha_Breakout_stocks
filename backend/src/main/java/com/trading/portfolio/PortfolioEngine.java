@@ -19,6 +19,7 @@ import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.*;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * Orchestrates all portfolio lifecycle operations:
@@ -399,13 +400,8 @@ public class PortfolioEngine {
             detail = broker.getOrderDetail(orderId);
         } catch (BrokerOrderException e) {
             // Order aged out of Zerodha's day-scoped order book (e.g. "Couldn't find that order_id").
-            // It can never be looked up again this way, and holdings alone can't prove this order
-            // caused them (a pre-existing manual holding in the same symbol would look identical) —
-            // guessing FILLED here could place a live GTT sell against shares we don't actually own
-            // for this position. Leave the position untouched and ask a human to reconcile it.
-            log.error("[FILL] order={} not found for pos={} symbol={} (aged past trading day) — needs manual reconciliation: {}",
-                    orderId, pos.getId(), pos.getSymbol(), e.getMessage());
-            events.publishEvent(new OrderLookupFailedEvent(pos.getId(), pos.getSymbol(), orderId));
+            log.warn("[FILL] order={} not found for pos={} symbol={}: {}", orderId, pos.getId(), pos.getSymbol(), e.getMessage());
+            reconcileAgedOutEntry(broker, pos, orderId);
             return;
         } catch (BrokerNetworkException e) {
             log.warn("[FILL] could not get order detail for pos={}: {}", pos.getId(), e.getMessage());
@@ -422,6 +418,66 @@ public class PortfolioEngine {
             // Still PENDING — check expiry
             checkExpiry(config, broker, pos, orderId);
         }
+    }
+
+    /**
+     * Settles a pending entry whose order Zerodha no longer has (its order book only holds today's
+     * orders). Entry orders are DAY orders, so by now each one either filled on its day or expired
+     * at that close, and the holdings show which. They are trusted only when nothing else could
+     * explain them, because guessing FILLED places a live GTT sell against the shares:
+     * <ul>
+     *   <li>the order was placed before today (a today's order may still be live);</li>
+     *   <li>this user has no other open position in the stock;</li>
+     *   <li>holdings equal the ordered quantity → filled, at the holding's average price;</li>
+     *   <li>no shares held → expired unfilled.</li>
+     * </ul>
+     * Anything else (partial fill, extra shares bought in Kite) is left for the user to confirm.
+     */
+    private void reconcileAgedOutEntry(BrokerAdapter broker, Position pos, String orderId) {
+        Long userId = pos.getUser().getId();
+        boolean placedBeforeToday = db.getEntryOrder(pos.getId())
+                .map(Order::getPlacedAt)
+                .filter(Objects::nonNull)
+                .map(placedAt -> placedAt.toLocalDate().isBefore(LocalDate.now()))
+                .orElse(false);
+        boolean otherPositionInSymbol = Stream.concat(
+                        db.getPositionsByStatus(userId, PositionStatus.ACTIVE).stream(),
+                        db.getPositionsByStatus(userId, PositionStatus.PENDING_ENTRY).stream())
+                .anyMatch(p -> !p.getId().equals(pos.getId()) && p.getSymbol().equalsIgnoreCase(pos.getSymbol()));
+        if (!placedBeforeToday || otherPositionInSymbol) {
+            askUserToReconcile(pos, orderId, !placedBeforeToday ? "placed today or date unknown" : "another open position in the stock");
+            return;
+        }
+
+        List<Holding> held;
+        try {
+            held = broker.getHoldings().stream().filter(h -> h.symbol().equalsIgnoreCase(pos.getSymbol())).toList();
+        } catch (BrokerException e) {
+            log.warn("[FILL] pos={} could not read holdings to settle the aged-out order — retrying next check: {}",
+                    pos.getId(), e.getMessage());
+            return;
+        }
+        int heldQty = held.stream().mapToInt(Holding::quantity).sum();
+
+        if (heldQty == 0) {
+            db.markPositionCancelled(pos.getId(), "Entry order expired unfilled (no shares in Zerodha holdings)");
+            events.publishEvent(new OrderExpiredEvent(pos.getId(), pos.getSymbol(), orderId));
+            log.info("[FILL] EXPIRED pos={} symbol={} order={} — aged out with no shares held", pos.getId(), pos.getSymbol(), orderId);
+        } else if (heldQty == pos.getQuantity() && held.size() == 1 && held.get(0).avgPrice().signum() > 0) {
+            UserConfig config = db.getUserConfigByUserId(userId).orElseThrow();
+            log.info("[FILL] pos={} symbol={} order={} aged out — holdings show all {} shares at {}; confirming fill",
+                    pos.getId(), pos.getSymbol(), orderId, heldQty, held.get(0).avgPrice());
+            handleFill(config, broker, pos,
+                    new BrokerOrderDetail(BrokerOrderStatus.COMPLETE, heldQty, held.get(0).avgPrice()));
+        } else {
+            askUserToReconcile(pos, orderId, "holdings show " + heldQty + " of " + pos.getQuantity() + " shares");
+        }
+    }
+
+    private void askUserToReconcile(Position pos, String orderId, String reason) {
+        log.error("[FILL] order={} for pos={} symbol={} can't be settled automatically ({}) — needs manual reconciliation",
+                orderId, pos.getId(), pos.getSymbol(), reason);
+        events.publishEvent(new OrderLookupFailedEvent(pos.getId(), pos.getSymbol(), orderId));
     }
 
     private void handleFill(UserConfig config, BrokerAdapter broker,

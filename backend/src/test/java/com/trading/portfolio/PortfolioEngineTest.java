@@ -225,25 +225,147 @@ class PortfolioEngineTest {
         verify(db, never()).getUserConfigByUserId(anyLong());
     }
 
-    @Test
-    @DisplayName("checkOrderFills leaves position untouched and alerts when order aged out of Zerodha's order book")
-    void checkOrderFills_orderNotFound_leavesPositionUntouchedAndAlerts() {
-        Position pos = buildPosition(10L, user, "RELIANCE", "ORD123");
+    // ── entry order aged out of Zerodha's day-scoped order book ──────────────
 
+    private Position agedOutPending(int qty) {
+        Signal signal = buildSignal(1L, "TATATECH", 700, 661, 1136);
+        Position pos = buildPosition(10L, user, "TATATECH", "ORD123");
+        pos.setSignal(signal);
+        pos.setQuantity(qty);
         when(db.getPendingEntryPositions()).thenReturn(List.of(pos));
         when(db.getUserConfigByUserId(1L)).thenReturn(Optional.of(userConfig));
         when(brokerAdapterFactory.forUser(userConfig)).thenReturn(broker);
-        when(broker.getOrderDetail("ORD123")).thenThrow(new BrokerOrderException("Zerodha [GeneralException]: Couldn't find that `order_id`."));
+        when(broker.getOrderDetail("ORD123"))
+                .thenThrow(new BrokerOrderException("Zerodha [GeneralException]: Couldn't find that `order_id`."));
+        return pos;
+    }
 
-        engine.checkOrderFills();
+    private void entryPlacedOn(LocalDateTime placedAt) {
+        Order entry = new Order();
+        entry.setPlacedAt(placedAt);
+        when(db.getEntryOrder(10L)).thenReturn(Optional.of(entry));
+    }
 
-        // Must never guess FILLED/CANCELLED from this alone — a pre-existing manual holding in the
-        // same symbol would look identical, and guessing FILLED would place a live GTT sell order
-        // against shares this position never actually bought.
+    private void verifyLeftForUser() {
         verify(db, never()).activatePosition(anyLong(), anyInt(), any(), any(), any());
         verify(db, never()).markPositionCancelled(anyLong(), any());
         verify(broker, never()).placeGttTargetOrder(anyString(), anyInt(), any(), anyString());
         verify(events).publishEvent(any(com.trading.portfolio.events.OrderLookupFailedEvent.class));
+    }
+
+    @Test
+    @DisplayName("aged-out entry: holdings exactly match the order → confirmed at the holding's average price")
+    void agedOut_holdingsMatch_confirmsFill() {
+        agedOutPending(62);
+        entryPlacedOn(LocalDateTime.now().minusDays(1));
+        when(db.getPositionsByStatus(1L, PositionStatus.ACTIVE)).thenReturn(List.of());
+        when(broker.getHoldings()).thenReturn(List.of(
+                new Holding("TATATECH", 62, new BigDecimal("701.35"), new BigDecimal("715.00"))));
+        when(broker.placeGttTargetOrder(anyString(), anyInt(), any(), anyString())).thenReturn("GTT1");
+
+        engine.checkOrderFills();
+
+        verify(db).activatePosition(10L, 62, new BigDecimal("701.35"), "GTT1", 31);
+        verify(events).publishEvent(any(com.trading.portfolio.events.OrderFilledEvent.class));
+        verify(events, never()).publishEvent(any(com.trading.portfolio.events.OrderLookupFailedEvent.class));
+    }
+
+    @Test
+    @DisplayName("aged-out entry: no shares held → the DAY order expired unfilled, position cancelled")
+    void agedOut_noHolding_cancelsAsExpired() {
+        agedOutPending(62);
+        entryPlacedOn(LocalDateTime.now().minusDays(2));
+        when(db.getPositionsByStatus(1L, PositionStatus.ACTIVE)).thenReturn(List.of());
+        when(broker.getHoldings()).thenReturn(List.of(
+                new Holding("INFY", 10, new BigDecimal("1500"), new BigDecimal("1510"))));
+
+        engine.checkOrderFills();
+
+        verify(db).markPositionCancelled(eq(10L), contains("expired unfilled"));
+        verify(events).publishEvent(any(com.trading.portfolio.events.OrderExpiredEvent.class));
+        verify(db, never()).activatePosition(anyLong(), anyInt(), any(), any(), any());
+        verify(broker, never()).cancelOrder(anyString());
+    }
+
+    @Test
+    @DisplayName("aged-out entry: fewer shares than ordered (partial fill or manual) → left for the user")
+    void agedOut_partialHolding_leftForUser() {
+        agedOutPending(62);
+        entryPlacedOn(LocalDateTime.now().minusDays(1));
+        when(db.getPositionsByStatus(1L, PositionStatus.ACTIVE)).thenReturn(List.of());
+        when(broker.getHoldings()).thenReturn(List.of(
+                new Holding("TATATECH", 20, new BigDecimal("701.35"), new BigDecimal("715.00"))));
+
+        engine.checkOrderFills();
+
+        verifyLeftForUser();
+    }
+
+    @Test
+    @DisplayName("aged-out entry: more shares than ordered (extra bought in Kite) → left for the user")
+    void agedOut_extraHolding_leftForUser() {
+        agedOutPending(62);
+        entryPlacedOn(LocalDateTime.now().minusDays(1));
+        when(db.getPositionsByStatus(1L, PositionStatus.ACTIVE)).thenReturn(List.of());
+        when(broker.getHoldings()).thenReturn(List.of(
+                new Holding("TATATECH", 80, new BigDecimal("701.35"), new BigDecimal("715.00"))));
+
+        engine.checkOrderFills();
+
+        verifyLeftForUser();
+    }
+
+    @Test
+    @DisplayName("aged-out entry: another open position in the same stock → left for the user")
+    void agedOut_otherPositionInSymbol_leftForUser() {
+        agedOutPending(62);
+        entryPlacedOn(LocalDateTime.now().minusDays(1));
+        Position other = buildPosition(11L, user, "TATATECH", "ORD999");
+        other.setStatus(PositionStatus.ACTIVE);
+        when(db.getPositionsByStatus(1L, PositionStatus.ACTIVE)).thenReturn(List.of(other));
+
+        engine.checkOrderFills();
+
+        verifyLeftForUser();
+        verify(broker, never()).getHoldings();
+    }
+
+    @Test
+    @DisplayName("entry placed today but not found → never inferred from holdings (the order may still be live)")
+    void notFound_placedToday_leftForUser() {
+        agedOutPending(62);
+        entryPlacedOn(LocalDateTime.now());
+
+        engine.checkOrderFills();
+
+        verifyLeftForUser();
+        verify(broker, never()).getHoldings();
+    }
+
+    @Test
+    @DisplayName("entry with no recorded entry order → never inferred from holdings")
+    void notFound_noEntryOrder_leftForUser() {
+        agedOutPending(62);
+        when(db.getEntryOrder(10L)).thenReturn(Optional.empty());
+
+        engine.checkOrderFills();
+
+        verifyLeftForUser();
+    }
+
+    @Test
+    @DisplayName("aged-out entry: holdings can't be fetched → nothing changes, retried on the next check")
+    void agedOut_holdingsUnavailable_retriesLater() {
+        agedOutPending(62);
+        entryPlacedOn(LocalDateTime.now().minusDays(1));
+        when(db.getPositionsByStatus(1L, PositionStatus.ACTIVE)).thenReturn(List.of());
+        when(broker.getHoldings()).thenThrow(new BrokerNetworkException("timeout"));
+
+        engine.checkOrderFills();
+
+        verify(db, never()).activatePosition(anyLong(), anyInt(), any(), any(), any());
+        verify(db, never()).markPositionCancelled(anyLong(), any());
+        verify(events, never()).publishEvent(any());
     }
 
     // ── reconcileGttExits ────────────────────────────────────────────────────
