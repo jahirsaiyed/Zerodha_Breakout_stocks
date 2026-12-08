@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import type { LivePosition, Position } from '../lib/types'
 import { buildRows, summarizeActive, toRow, toStopTone } from '../lib/positions'
+import { riskReward } from '../lib/levels'
 
 function pos(overrides: Partial<Position>): Position {
   return {
@@ -85,5 +86,17 @@ describe('toStopTone', () => {
     expect(toStopTone(-1)).toContain('red')
     expect(toStopTone(1.5)).toContain('amber')
     expect(toStopTone(10)).toBe('text-gray-600')
+  })
+})
+
+describe('riskReward', () => {
+  it('divides the reward to target by the risk to stop', () => {
+    expect(riskReward(100, 90, 130)).toBeCloseTo(3)
+  })
+
+  it('is null once the stop is at or above entry, or a level is missing', () => {
+    expect(riskReward(100, 100, 130)).toBeNull()
+    expect(riskReward(100, 105, 130)).toBeNull()
+    expect(riskReward(100, null, 130)).toBeNull()
   })
 })

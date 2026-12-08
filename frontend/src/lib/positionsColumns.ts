@@ -12,7 +12,7 @@ export const POSITION_ACTIVE_COLUMN_LABELS: Record<PositionActiveColumnKey, stri
   stopLoss: 'Stop Loss',
   target: 'Target',
   toStop: 'To Stop',
-  ladder: 'Stop · Entry · Target',
+  ladder: 'Stop · Entry · Target · R:R',
   gtt: 'GTT',
   status: 'Status',
 }
@@ -22,7 +22,7 @@ export const POSITION_PENDING_COLUMN_LABELS: Record<PositionPendingColumnKey, st
   entryPrice: 'Entry Price',
   stopLoss: 'Stop Loss',
   target: 'Target',
-  ladder: 'Stop · Entry · Target',
+  ladder: 'Stop · Entry · Target · R:R',
   status: 'Status',
 }
 

@@ -4,6 +4,7 @@ import { fmtLevel, fmtSignedPct } from '../../lib/levels'
 import { fmtSignedInr, pnlTone } from '../../lib/money'
 import { Badge } from '../Badge'
 import { RiskLadder } from '../ui/RiskLadder'
+import { RiskRewardTag } from '../ui/RiskRewardTag'
 import { LEVEL_TONE } from '../ui/styles'
 
 /** Phone layout for the Positions list: one tappable card per position; actions live in the drawer. */
@@ -33,8 +34,9 @@ export function PositionCards({ rows, onOpen }: { rows: PositionRow[]; onOpen: (
                 <span className={`font-mono ${toStopTone(row.toStopPct)}`}>{fmtSignedPct(row.toStopPct)} to stop</span>
               )}
             </div>
-            <div className="mt-2">
+            <div className="mt-2 flex items-center gap-2">
               <RiskLadder stop={row.stop} entry={row.pos.avgEntryPrice} target={row.pos.signalTarget} mark={row.ltp} />
+              <RiskRewardTag stop={row.stop} entry={row.pos.avgEntryPrice} target={row.pos.signalTarget} />
             </div>
           </button>
         </li>

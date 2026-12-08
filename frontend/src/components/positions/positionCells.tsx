@@ -7,6 +7,7 @@ import { fmtLevel, fmtSignedPct } from '../../lib/levels'
 import { fmtSignedInr, pnlTone } from '../../lib/money'
 import { Badge, statusLabel, statusVariant } from '../Badge'
 import { RiskLadder } from '../ui/RiskLadder'
+import { RiskRewardTag } from '../ui/RiskRewardTag'
 import { LEVEL_TONE } from '../ui/styles'
 
 const dash = <span className="text-gray-300">—</span>
@@ -30,8 +31,12 @@ function stopCell({ pos }: PositionRow): ReactNode {
 }
 
 const status = ({ pos }: PositionRow) => <Badge label={statusLabel(pos.status)} variant={statusVariant(pos.status)} />
-const ladder = (r: PositionRow) =>
-  <RiskLadder stop={r.stop} entry={r.pos.avgEntryPrice} target={r.pos.signalTarget} mark={r.ltp} />
+const ladder = (r: PositionRow) => (
+  <span className="inline-flex items-center gap-2">
+    <RiskLadder stop={r.stop} entry={r.pos.avgEntryPrice} target={r.pos.signalTarget} mark={r.ltp} />
+    <RiskRewardTag stop={r.stop} entry={r.pos.avgEntryPrice} target={r.pos.signalTarget} />
+  </span>
+)
 
 export const ACTIVE_CELLS: Record<PositionActiveColumnKey, (r: PositionRow) => ReactNode> = {
   qty: r => <span className="font-mono">{r.pos.quantity}</span>,
