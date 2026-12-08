@@ -1,10 +1,12 @@
 package com.trading.users;
 
+import com.trading.auth.reset.PasswordResetService;
 import com.trading.common.ApiResponse;
 import com.trading.portfolio.PortfolioEngine;
 import com.trading.signals.InstrumentCacheService;
 import com.trading.signals.SignalSyncLog;
 import com.trading.signals.SignalSyncLogRepository;
+import com.trading.users.dto.AdminResetPasswordRequest;
 import com.trading.users.dto.CreateUserRequest;
 import com.trading.users.dto.HealthResponse;
 import com.trading.users.dto.UserResponse;
@@ -16,6 +18,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -33,6 +36,7 @@ public class AdminController {
     private final SignalSyncLogRepository syncLogRepository;
     private final InstrumentCacheService instrumentCacheService;
     private final PortfolioEngine portfolioEngine;
+    private final PasswordResetService passwordResetService;
 
     @GetMapping("/users")
     @Operation(summary = "List all users")
@@ -52,6 +56,16 @@ public class AdminController {
     public ResponseEntity<ApiResponse<Void>> setStatus(
             @PathVariable Long id, @RequestParam boolean active) {
         userService.setUserActive(id, active);
+        return ResponseEntity.ok(ApiResponse.success(null));
+    }
+
+    @PutMapping("/users/{id}/password")
+    @Operation(summary = "Set a new password for another user",
+            description = "Signs the user out of the mobile app and cancels any open reset links. "
+                    + "Not for the admin's own account: use Change password.")
+    public ResponseEntity<ApiResponse<Void>> resetPassword(
+            Authentication auth, @PathVariable Long id, @RequestBody @Valid AdminResetPasswordRequest req) {
+        passwordResetService.resetByAdmin(id, auth.getName(), req.newPassword());
         return ResponseEntity.ok(ApiResponse.success(null));
     }
 

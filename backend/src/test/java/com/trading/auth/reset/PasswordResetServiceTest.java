@@ -173,4 +173,58 @@ class PasswordResetServiceTest {
                 .hasMessage(PasswordResetService.INVALID_LINK);
         verifyNoInteractions(passwordEncoder);
     }
+
+    // --- admin reset ---
+
+    @Test
+    @DisplayName("admin reset sets the new hash, closes open links and mobile sessions, and tells the user")
+    void adminReset_setsPasswordAndRevokes() {
+        User target = user(true);
+        when(userRepository.findById(7L)).thenReturn(Optional.of(target));
+        when(passwordEncoder.encode("Temp-pass-123")).thenReturn("new-hash");
+
+        service.resetByAdmin(7L, "admin@example.com", "Temp-pass-123");
+
+        assertThat(target.getPasswordHash()).isEqualTo("new-hash");
+        verify(userRepository).save(target);
+        verify(tokenRepository).markAllUsedForUser(eq(7L), any(LocalDateTime.class));
+        verify(refreshTokenRepository).revokeAllForUser(7L);
+        verify(notificationService).notifyUser(eq(7L), contains("administrator"));
+    }
+
+    @Test
+    @DisplayName("admin reset still succeeds when the change notice cannot be sent")
+    void adminReset_notifyFailureIgnored() {
+        when(userRepository.findById(7L)).thenReturn(Optional.of(user(true)));
+        when(passwordEncoder.encode(anyString())).thenReturn("new-hash");
+        doThrow(new RuntimeException("telegram down")).when(notificationService).notifyUser(anyLong(), anyString());
+
+        service.resetByAdmin(7L, "admin@example.com", "Temp-pass-123");
+
+        verify(refreshTokenRepository).revokeAllForUser(7L);
+    }
+
+    @Test
+    @DisplayName("admin reset refuses an unknown user")
+    void adminReset_unknownUser() {
+        when(userRepository.findById(99L)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.resetByAdmin(99L, "admin@example.com", "Temp-pass-123"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("not found");
+        verify(userRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("admin cannot reset their own password this way — they must use Change password")
+    void adminReset_ownAccountRefused() {
+        User self = User.builder().id(7L).email("admin@example.com").passwordHash("old").active(true).build();
+        when(userRepository.findById(7L)).thenReturn(Optional.of(self));
+
+        assertThatThrownBy(() -> service.resetByAdmin(7L, "admin@example.com", "Temp-pass-123"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("Change password");
+        verify(userRepository, never()).save(any());
+        verifyNoInteractions(refreshTokenRepository);
+    }
 }

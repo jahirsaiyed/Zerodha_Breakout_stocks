@@ -104,9 +104,33 @@ public class PasswordResetService {
         refreshTokenRepository.revokeAllForUser(user.getId());
         log.info("[RESET] password reset for userId={}", user.getId());
 
+        notifyChanged(user, "Your Breakout password was just changed. If this wasn't you, contact your administrator.");
+    }
+
+    /**
+     * An admin sets a new password for another user — for someone who has no Telegram bot and no
+     * email, or is locked out. Closes every open reset link and mobile session, and tells the user.
+     * Admins change their own password with Change password, which asks for the current one.
+     */
+    @Transactional
+    public void resetByAdmin(Long userId, String adminEmail, String newPassword) {
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new IllegalArgumentException("User not found: " + userId));
+        if (user.getEmail().equalsIgnoreCase(adminEmail)) {
+            throw new IllegalArgumentException("Use Change password in Settings to change your own password");
+        }
+        user.setPasswordHash(passwordEncoder.encode(newPassword));
+        userRepository.save(user);
+        tokenRepository.markAllUsedForUser(user.getId(), LocalDateTime.now());
+        refreshTokenRepository.revokeAllForUser(user.getId());
+        log.info("[RESET] password for userId={} reset by an admin", user.getId());
+        notifyChanged(user, "Your Breakout password was reset by an administrator. "
+                + "Sign in with the new password they give you, then change it in Settings.");
+    }
+
+    private void notifyChanged(User user, String message) {
         try {
-            notificationService.notifyUser(user.getId(),
-                    "Your Breakout password was just changed. If this wasn't you, contact your administrator.");
+            notificationService.notifyUser(user.getId(), message);
         } catch (RuntimeException e) {
             log.warn("[RESET] could not send change notice to userId={}: {}", user.getId(), e.getMessage());
         }

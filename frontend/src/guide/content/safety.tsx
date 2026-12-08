@@ -146,6 +146,7 @@ const FAQ: [string, ReactNode][] = [
   ["I get the 8:00 AM reminder but don't use Zerodha", "It's safe to ignore."],
   ["The Telegram test message doesn't arrive", <>Send any message to your bot first, re-select the chat, then <Ui>Save Chat</Ui> and <Ui>Send Test</Ui>.</>],
   ['My password reset link expired', 'Links last 30 minutes and work once. Request a new one.'],
+  ['The reset link never arrives', 'You need a Telegram bot connected or email set up. Otherwise ask your administrator — they can set a new password for you. Change it in Settings once you are signed in.'],
   ['Can two people share one Zerodha account?', 'No — each user connects their own Zerodha account.'],
   ['Can Breakout withdraw money?', "No. Kite Connect can't move funds out of your account."],
   ['How do I get my data?', <><Ui>History → Export CSV</Ui>. For a full copy or deletion, ask your administrator.</>],
