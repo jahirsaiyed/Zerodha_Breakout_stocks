@@ -13,6 +13,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.HexFormat;
 import java.util.UUID;
@@ -33,6 +34,7 @@ public class MobileAuthService {
         if (!user.getActive()) throw new BadCredentialsException("Account is deactivated");
         if (!passwordEncoder.matches(req.password(), user.getPasswordHash()))
             throw new BadCredentialsException("Invalid credentials");
+        userRepository.recordLogin(user.getId(), Instant.now());
         return issueTokenPair(user);
     }
 

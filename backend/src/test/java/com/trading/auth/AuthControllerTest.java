@@ -35,7 +35,7 @@ class AuthControllerTest {
 
     @Test
     void login_returns200WithUserOnSuccess() throws Exception {
-        UserResponse user = new UserResponse(1L, "Alice", "alice@test.com", "USER", true);
+        UserResponse user = new UserResponse(1L, "Alice", "alice@test.com", "USER", true, null, null);
         when(authService.login(any(), any())).thenReturn(user);
 
         mockMvc.perform(post("/api/auth/login")

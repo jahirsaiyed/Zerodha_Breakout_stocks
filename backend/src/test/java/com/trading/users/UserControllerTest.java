@@ -115,7 +115,7 @@ class UserControllerTest {
     @WithMockUser(username = "alice@test.com")
     @DisplayName("POST /me/telegram/test returns 200 and sends notification")
     void testTelegram_authenticated_returns200() throws Exception {
-        UserResponse userResp = new UserResponse(1L, "Alice", "alice@test.com", "USER", true);
+        UserResponse userResp = new UserResponse(1L, "Alice", "alice@test.com", "USER", true, null, null);
         when(userService.getUserByEmail("alice@test.com")).thenReturn(userResp);
         doNothing().when(notificationService).notifyUser(eq(1L), anyString());
 
@@ -144,7 +144,7 @@ class UserControllerTest {
                 new TelegramChatDto("222", "Alice", "private")
         );
         when(userService.getUserByEmail("alice@test.com"))
-                .thenReturn(new UserResponse(1L, "Alice", "alice@test.com", "USER", true));
+                .thenReturn(new UserResponse(1L, "Alice", "alice@test.com", "USER", true, null, null));
         when(telegramBotService.getDiscoveredChatsForUser(1L)).thenReturn(chats);
 
         mockMvc.perform(get("/api/users/me/telegram/chats"))
@@ -164,7 +164,7 @@ class UserControllerTest {
     @DisplayName("GET /me/telegram/chats returns empty list when no chats discovered yet")
     void getTelegramChats_noChats_returnsEmptyList() throws Exception {
         when(userService.getUserByEmail("alice@test.com"))
-                .thenReturn(new UserResponse(1L, "Alice", "alice@test.com", "USER", true));
+                .thenReturn(new UserResponse(1L, "Alice", "alice@test.com", "USER", true, null, null));
         when(telegramBotService.getDiscoveredChatsForUser(1L)).thenReturn(List.of());
 
         mockMvc.perform(get("/api/users/me/telegram/chats"))

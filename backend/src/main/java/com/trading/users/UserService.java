@@ -134,7 +134,7 @@ public class UserService {
     }
 
     private UserResponse toResponse(User u) {
-        return new UserResponse(u.getId(), u.getName(), u.getEmail(), u.getRole().name(), u.getActive());
+        return UserResponse.from(u);
     }
 
     private UserConfigResponse toConfigResponse(UserConfig cfg) {

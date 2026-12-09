@@ -83,6 +83,8 @@ export interface AdminUser {
   role: 'USER' | 'ADMIN'
   active: boolean
   createdAt: string
+  /** Last successful sign-in (web or app); null if they haven't signed in since tracking began. */
+  lastLoginAt: string | null
 }
 
 export interface LivePosition {
