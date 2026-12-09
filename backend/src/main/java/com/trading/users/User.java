@@ -3,6 +3,7 @@ package com.trading.users;
 import jakarta.persistence.*;
 import lombok.*;
 import org.hibernate.annotations.CreationTimestamp;
+import java.time.Instant;
 import java.time.LocalDateTime;
 
 @Entity
@@ -26,4 +27,8 @@ public class User {
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
+
+    /** Last successful sign-in, web or mobile app; null if the user has not signed in since this was added. */
+    @Column(name = "last_login_at")
+    private Instant lastLoginAt;
 }

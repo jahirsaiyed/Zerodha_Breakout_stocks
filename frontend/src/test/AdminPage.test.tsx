@@ -10,8 +10,8 @@ import type { AdminUser, HealthResponse } from '../lib/types'
 vi.mock('../lib/api', () => ({ default: { get: vi.fn(), post: vi.fn(), put: vi.fn(), delete: vi.fn(), patch: vi.fn() } }))
 
 const USERS: AdminUser[] = [
-  { id: 1, name: 'Admin', email: 'admin@test.com', role: 'ADMIN', active: true, createdAt: '2026-01-01T00:00:00Z' },
-  { id: 2, name: 'Alice', email: 'alice@test.com', role: 'USER', active: false, createdAt: '2026-02-01T00:00:00Z' },
+  { id: 1, name: 'Admin', email: 'admin@test.com', role: 'ADMIN', active: true, createdAt: '2026-01-01T00:00:00Z', lastLoginAt: '2026-12-08T03:30:00Z' },
+  { id: 2, name: 'Alice', email: 'alice@test.com', role: 'USER', active: false, createdAt: '2026-02-01T00:00:00Z', lastLoginAt: null },
 ]
 
 const HEALTH: HealthResponse = {
@@ -44,9 +44,22 @@ describe('AdminPage', () => {
     expect(strip).toHaveTextContent('Users21 disabled')
 
     const headers = Array.from(document.querySelectorAll('table thead th')).map(th => th.textContent)
-    expect(headers).toEqual(['Name', 'Email', 'Role', 'Status', 'Zerodha', 'Joined', 'Actions'])
+    expect(headers).toEqual(['Name', 'Email', 'Role', 'Status', 'Zerodha', 'Last login', 'Joined', 'Actions'])
     expect(screen.getByText('Not connected')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Enable' })).toBeInTheDocument()
+  })
+
+  it('shows when each user last signed in, or Never', async () => {
+    renderWithAuth(<AdminPage />, { user: ADMIN_USER })
+    await screen.findByText('Alice')
+
+    const adminRow = screen.getByText('admin@test.com').closest('tr')!
+    const when = adminRow.querySelector('time')
+    expect(when).toHaveAttribute('dateTime', '2026-12-08T03:30:00Z')
+    expect(when?.textContent).toMatch(/\d/)
+
+    const aliceRow = screen.getByText('alice@test.com').closest('tr')!
+    expect(aliceRow).toHaveTextContent('Never')
   })
 
   it('redirects non-admins without calling the admin APIs', async () => {

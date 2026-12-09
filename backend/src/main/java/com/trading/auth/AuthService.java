@@ -14,6 +14,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
 import java.time.Duration;
+import java.time.Instant;
 
 @Service
 @RequiredArgsConstructor
@@ -37,8 +38,10 @@ public class AuthService {
                 .maxAge(Duration.ofHours(24)).sameSite("Strict").build();
         response.setHeader(HttpHeaders.SET_COOKIE, cookie.toString());
 
-        return new UserResponse(user.getId(), user.getName(), user.getEmail(),
-                user.getRole().name(), user.getActive());
+        Instant now = Instant.now();
+        userRepository.recordLogin(user.getId(), now);
+        user.setLastLoginAt(now);
+        return UserResponse.from(user);
     }
 
     public void logout(HttpServletResponse response) {

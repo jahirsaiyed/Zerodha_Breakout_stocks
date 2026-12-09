@@ -101,11 +101,15 @@ class AdminControllerTest {
     @DisplayName("GET /admin/users returns user list")
     void listUsers_returnsUsers() throws Exception {
         when(userService.getAllUsers()).thenReturn(List.of(
-                new UserResponse(1L, "Alice", "alice@test.com", "USER", true)));
+                new UserResponse(1L, "Alice", "alice@test.com", "USER", true,
+                        java.time.LocalDateTime.of(2026, 1, 1, 9, 0),
+                        java.time.Instant.parse("2026-12-08T03:30:00Z"))));
 
         mockMvc.perform(get("/api/admin/users"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data[0].email").value("alice@test.com"));
+                .andExpect(jsonPath("$.data[0].email").value("alice@test.com"))
+                .andExpect(jsonPath("$.data[0].createdAt").value("2026-01-01T09:00:00"))
+                .andExpect(jsonPath("$.data[0].lastLoginAt").value("2026-12-08T03:30:00Z"));
     }
 
     @Test

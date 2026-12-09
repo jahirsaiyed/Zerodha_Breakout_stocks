@@ -108,6 +108,10 @@ export function AdminPage() {
         </span>
       )
     },
+    lastLogin: u => u.lastLoginAt
+      ? <time dateTime={u.lastLoginAt} title={new Date(u.lastLoginAt).toLocaleString('en-IN')}
+              className="font-mono text-xs text-gray-500">{fmtDateTime(u.lastLoginAt)}</time>
+      : <span className="text-xs text-gray-400">Never</span>,
     joined: u => <span className="font-mono text-xs text-gray-500">{new Date(u.createdAt).toLocaleDateString('en-IN')}</span>,
   }
 
