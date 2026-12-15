@@ -193,3 +193,14 @@ export interface InstagramQuote {
   symbol: string
   ltp: number
 }
+
+export interface BulkSignalItem {
+  signalId: number
+  symbol: string | null
+  ok: boolean
+  error: string | null
+}
+
+export interface BulkSignalResult {
+  results: BulkSignalItem[]
+}
