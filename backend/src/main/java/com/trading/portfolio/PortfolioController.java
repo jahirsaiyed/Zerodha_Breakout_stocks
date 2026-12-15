@@ -10,6 +10,8 @@ import com.trading.portfolio.dto.OrderResponse;
 import com.trading.portfolio.dto.PositionResponse;
 import com.trading.portfolio.dto.RecordExitRequest;
 import com.trading.signals.Order;
+import com.trading.signals.dto.BulkSignalIdsRequest;
+import com.trading.signals.dto.BulkSignalResult;
 import com.trading.signals.OrderRepository;
 import com.trading.signals.Position;
 import com.trading.signals.PositionStatus;
@@ -40,6 +42,7 @@ public class PortfolioController {
     private final PortfolioEngine engine;
     private final LivePriceService livePriceService;
     private final OrderRepository orderRepository;
+    private final BulkOrderService bulkOrderService;
 
     /**
      * GET /api/portfolio/positions
@@ -294,6 +297,21 @@ public class PortfolioController {
         Position pos = db.getPositionById(positionId)
                 .orElseThrow(() -> new IllegalStateException("Position not found after creation"));
         return ResponseEntity.ok(PositionResponse.from(pos));
+    }
+
+    /**
+     * POST /api/portfolio/signals/bulk/place-order
+     * Places live entry orders for each selected signal, in the order given, reporting the outcome per signal.
+     */
+    @PostMapping("/signals/bulk/place-order")
+    public ResponseEntity<BulkSignalResult> bulkPlaceOrder(
+            @RequestBody @Valid BulkSignalIdsRequest req,
+            Authentication auth) {
+
+        Long userId = resolveUserId(auth);
+        UserConfig config = db.getUserConfigByUserId(userId)
+                .orElseThrow(() -> new IllegalStateException("User config not found"));
+        return ResponseEntity.ok(bulkOrderService.placeOrders(config, req.ids()));
     }
 
     /**

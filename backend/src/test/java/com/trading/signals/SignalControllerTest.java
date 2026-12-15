@@ -3,6 +3,7 @@ package com.trading.signals;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.trading.market.GoogleFinancePriceService;
 import com.trading.portfolio.SignalScoringService;
+import com.trading.signals.dto.BulkSignalResult;
 import com.trading.signals.dto.CreateSignalRequest;
 import com.trading.signals.dto.SignalResponse;
 import com.trading.signals.dto.SyncLogResponse;
@@ -44,6 +45,7 @@ class SignalControllerTest {
     @MockBean SheetSyncService sheetSyncService;
     @MockBean GoogleFinancePriceService googleFinancePriceService;
     @MockBean SignalScoringService scoringService;
+    @MockBean SignalBulkService bulkService;
     @MockBean com.trading.auth.JwtUtil jwtUtil;
 
     private static final SignalResponse SAMPLE = new SignalResponse(
@@ -232,5 +234,68 @@ class SignalControllerTest {
     void list_unauthenticated_returns401or403() throws Exception {
         mockMvc.perform(get("/api/signals"))
                 .andExpect(status().is4xxClientError());
+    }
+
+    @Test
+    @WithMockUser
+    @DisplayName("POST /api/signals/bulk/cancel returns the per-signal results")
+    void bulkCancel_returnsResults() throws Exception {
+        when(bulkService.cancel(List.of(1L, 2L))).thenReturn(new BulkSignalResult(List.of(
+                BulkSignalResult.Item.ok(1L, "TCS"),
+                BulkSignalResult.Item.failed(2L, "INFY", "has an open position"))));
+
+        mockMvc.perform(post("/api/signals/bulk/cancel")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"ids\":[1,2]}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.results[0].ok").value(true))
+                .andExpect(jsonPath("$.data.results[1].symbol").value("INFY"))
+                .andExpect(jsonPath("$.data.results[1].error").value("has an open position"));
+    }
+
+    @Test
+    @WithMockUser
+    @DisplayName("POST /api/signals/bulk/cancel rejects an empty selection")
+    void bulkCancel_emptyIds_returns400() throws Exception {
+        mockMvc.perform(post("/api/signals/bulk/cancel")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"ids\":[]}"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    @WithMockUser
+    @DisplayName("POST /api/signals/bulk/cancel rejects more than 100 signals")
+    void bulkCancel_tooMany_returns400() throws Exception {
+        String ids = java.util.stream.LongStream.rangeClosed(1, 101)
+                .mapToObj(Long::toString).collect(java.util.stream.Collectors.joining(","));
+        mockMvc.perform(post("/api/signals/bulk/cancel")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"ids\":[" + ids + "]}"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    @WithMockUser
+    @DisplayName("POST /api/signals/bulk/closing-basis passes the basis through")
+    void bulkClosingBasis_returnsResults() throws Exception {
+        when(bulkService.setClosingBasis(List.of(1L), StopLossBasis.HOURLY))
+                .thenReturn(new BulkSignalResult(List.of(BulkSignalResult.Item.ok(1L, "TCS"))));
+
+        mockMvc.perform(post("/api/signals/bulk/closing-basis")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"ids\":[1],\"closingBasis\":\"HOURLY\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.results[0].ok").value(true));
+    }
+
+    @Test
+    @WithMockUser
+    @DisplayName("POST /api/signals/bulk/closing-basis requires a basis")
+    void bulkClosingBasis_missingBasis_returns400() throws Exception {
+        mockMvc.perform(post("/api/signals/bulk/closing-basis")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"ids\":[1]}"))
+                .andExpect(status().isBadRequest());
     }
 }

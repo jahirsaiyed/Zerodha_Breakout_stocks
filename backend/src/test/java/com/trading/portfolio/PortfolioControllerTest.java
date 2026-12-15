@@ -43,6 +43,7 @@ class PortfolioControllerTest {
 
     @MockBean PortfolioDbService db;
     @MockBean PortfolioEngine engine;
+    @MockBean BulkOrderService bulkOrderService;
     @MockBean com.trading.broker.BrokerAdapterFactory brokerAdapterFactory;
     @MockBean com.trading.signals.OrderRepository orderRepository;
     @MockBean com.trading.auth.JwtUtil jwtUtil;
@@ -589,5 +590,36 @@ class PortfolioControllerTest {
         p.setStatus(PositionStatus.ACTIVE);
         p.setOpenedAt(LocalDateTime.now());
         return p;
+    }
+
+    @Test
+    @WithMockUser(username = "user@example.com")
+    @DisplayName("POST /api/portfolio/signals/bulk/place-order places for the caller and returns per-signal results")
+    void bulkPlaceOrder_returnsResults() throws Exception {
+        com.trading.users.UserConfig config = com.trading.users.UserConfig.builder().build();
+        when(db.getUserIdByEmail("user@example.com")).thenReturn(1L);
+        when(db.getUserConfigByUserId(1L)).thenReturn(Optional.of(config));
+        when(bulkOrderService.placeOrders(config, List.of(5L, 4L))).thenReturn(
+                new com.trading.signals.dto.BulkSignalResult(List.of(
+                        com.trading.signals.dto.BulkSignalResult.Item.ok(5L, "TCS"),
+                        com.trading.signals.dto.BulkSignalResult.Item.failed(4L, "INFY", "No free position slots (max 1)"))));
+
+        mockMvc.perform(post("/api/portfolio/signals/bulk/place-order")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"ids\":[5,4]}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.results[0].ok").value(true))
+                .andExpect(jsonPath("$.results[1].error").value("No free position slots (max 1)"));
+    }
+
+    @Test
+    @WithMockUser(username = "user@example.com")
+    @DisplayName("POST /api/portfolio/signals/bulk/place-order rejects an empty selection")
+    void bulkPlaceOrder_emptyIds_returns400() throws Exception {
+        mockMvc.perform(post("/api/portfolio/signals/bulk/place-order")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"ids\":[]}"))
+                .andExpect(status().isBadRequest());
+        verifyNoInteractions(bulkOrderService);
     }
 }

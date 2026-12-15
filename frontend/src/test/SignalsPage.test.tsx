@@ -64,7 +64,7 @@ describe('SignalsPage', () => {
 
     await waitFor(() => expect(screen.getByText('RELIANCE')).toBeInTheDocument())
     const headers = Array.from(document.querySelectorAll('table thead th')).map(th => th.textContent)
-    expect(headers).toEqual(['#', 'Symbol', 'Entry', 'Stop Loss', 'SL Basis', 'Target', 'Upside', 'R:R', 'LTP', 'vs Entry', 'Stop · Entry · Target', 'Source', 'Status', ''])
+    expect(headers).toEqual(['', '#', 'Symbol', 'Entry', 'Stop Loss', 'SL Basis', 'Target', 'Upside', 'R:R', 'LTP', 'vs Entry', 'Stop · Entry · Target', 'Source', 'Status', ''])
   })
 
   it('reorders columns via the customize panel and persists the order', async () => {
@@ -115,7 +115,7 @@ describe('SignalsPage', () => {
 
     await waitFor(() => expect(screen.getByText('RELIANCE')).toBeInTheDocument())
     const headers = Array.from(document.querySelectorAll('table thead th')).map(th => th.textContent)
-    expect(headers[2]).toBe('Status')
+    expect(headers[3]).toBe('Status')
   })
 
   it('shows a summary strip of active, ordered and near-entry signals', async () => {
@@ -186,5 +186,117 @@ describe('SignalsPage', () => {
     renderSignals()
     await screen.findByText('RELIANCE')
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Trade' })).not.toBeInTheDocument())
+  })
+
+  describe('bulk actions', () => {
+    const TCS: Signal = { ...SIGNAL, id: 2, symbol: 'TCS' }
+    const INFY: Signal = { ...SIGNAL, id: 3, symbol: 'INFY' }
+    const mockPost = () => (api.post as ReturnType<typeof vi.fn>)
+
+    async function selectRows(...symbols: string[]) {
+      await waitFor(() => expect(screen.getByText(symbols[0])).toBeInTheDocument())
+      for (const s of symbols) await userEvent.click(screen.getByRole('checkbox', { name: `Select ${s}` }))
+    }
+
+    it('shows the bar only while signals are selected', async () => {
+      mockApiResponses({ signals: [SIGNAL, TCS] })
+      renderSignals()
+      await selectRows('TCS')
+
+      expect(screen.getByText('1 selected')).toBeInTheDocument()
+      await userEvent.click(screen.getByRole('button', { name: 'Clear' }))
+      expect(screen.queryByRole('region', { name: 'Bulk actions' })).not.toBeInTheDocument()
+    })
+
+    it('select-all skips signals that already have a position', async () => {
+      mockApiResponses({
+        signals: [SIGNAL, TCS],
+        positions: [{ id: 9, signalId: 1, status: 'ACTIVE' } as Position],
+      })
+      renderSignals()
+      await waitFor(() => expect(screen.getByText('TCS')).toBeInTheDocument())
+
+      expect(screen.getByRole('checkbox', { name: 'Select RELIANCE' })).toBeDisabled()
+      await userEvent.click(screen.getByRole('checkbox', { name: 'Select all active signals' }))
+      expect(screen.getByText('1 selected')).toBeInTheDocument()
+    })
+
+    it('cancels the selected signals after confirming and reports failures', async () => {
+      mockApiResponses({ signals: [SIGNAL, TCS, INFY] })
+      mockPost().mockResolvedValue({ data: { data: { results: [
+        { signalId: 2, symbol: 'TCS', ok: true, error: null },
+        { signalId: 3, symbol: 'INFY', ok: false, error: 'has an open position' },
+      ] } } })
+      renderSignals()
+      await selectRows('TCS', 'INFY')
+
+      await userEvent.click(screen.getByRole('button', { name: 'Cancel 2' }))
+      await userEvent.click(screen.getByRole('button', { name: 'Cancel 2 signals' }))
+
+      expect(mockPost()).toHaveBeenCalledWith('/signals/bulk/cancel', { ids: expect.arrayContaining([2, 3]) })
+      expect(await screen.findByText('Cancelled 1 signal, 1 failed')).toBeInTheDocument()
+      expect(screen.getByText('INFY: has an open position')).toBeInTheDocument()
+      expect(screen.getByText('1 selected')).toBeInTheDocument()
+    })
+
+    it('does nothing when the confirm dialog is dismissed', async () => {
+      mockApiResponses({ signals: [SIGNAL, TCS] })
+      renderSignals()
+      await selectRows('TCS')
+
+      await userEvent.click(screen.getByRole('button', { name: 'Trade 1' }))
+      expect(screen.getByRole('dialog')).toHaveTextContent('Buy 1 signal in Zerodha')
+      await userEvent.click(screen.getByRole('button', { name: 'Back' }))
+
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+      expect(mockPost()).not.toHaveBeenCalled()
+    })
+
+    it('places orders in the order shown on screen', async () => {
+      mockApiResponses({
+        signals: [SIGNAL, TCS, INFY],
+        quotes: [QUOTE, { ...QUOTE, signalId: 2, rank: 3 }, { ...QUOTE, signalId: 3, rank: 2 }],
+      })
+      mockPost().mockResolvedValue({ data: { results: [
+        { signalId: 3, symbol: 'INFY', ok: true, error: null },
+        { signalId: 2, symbol: 'TCS', ok: true, error: null },
+      ] } })
+      renderSignals()
+      await selectRows('TCS', 'INFY')
+
+      await userEvent.click(screen.getByRole('button', { name: 'Trade 2' }))
+      await userEvent.click(screen.getByRole('button', { name: 'Place 2 orders' }))
+
+      expect(mockPost()).toHaveBeenCalledWith('/portfolio/signals/bulk/place-order', { ids: [3, 2] })
+      expect(await screen.findByText('Placed 2 orders')).toBeInTheDocument()
+      expect(screen.queryByRole('region', { name: 'Bulk actions' })).not.toBeInTheDocument()
+    })
+
+    it('applies a new SL basis to the selection', async () => {
+      mockApiResponses({ signals: [SIGNAL, TCS] })
+      mockPost().mockResolvedValue({ data: { data: { results: [{ signalId: 2, symbol: 'TCS', ok: true, error: null }] } } })
+      renderSignals()
+      await selectRows('TCS')
+
+      const apply = screen.getByRole('button', { name: 'Apply' })
+      expect(apply).toBeDisabled()
+      await userEvent.selectOptions(screen.getByRole('combobox', { name: 'New SL basis' }), 'WEEKLY')
+      await userEvent.click(apply)
+
+      expect(mockPost()).toHaveBeenCalledWith('/signals/bulk/closing-basis', { ids: [2], closingBasis: 'WEEKLY' })
+      expect(await screen.findByText('Updated 1 signal to WEEKLY SL basis')).toBeInTheDocument()
+    })
+
+    it('shows the server error when the whole request fails', async () => {
+      mockApiResponses({ signals: [SIGNAL, TCS] })
+      mockPost().mockRejectedValue({ response: { data: { error: 'select at most 100 signals at a time' } } })
+      renderSignals()
+      await selectRows('TCS')
+
+      await userEvent.click(screen.getByRole('button', { name: 'Cancel 1' }))
+      await userEvent.click(screen.getByRole('button', { name: 'Cancel 1 signal' }))
+
+      expect(await screen.findByText('select at most 100 signals at a time')).toBeInTheDocument()
+    })
   })
 })

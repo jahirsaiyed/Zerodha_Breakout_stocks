@@ -4,6 +4,9 @@ import com.trading.common.ApiResponse;
 import com.trading.market.GoogleFinancePriceService;
 import com.trading.portfolio.ScoredSignal;
 import com.trading.portfolio.SignalScoringService;
+import com.trading.signals.dto.BulkClosingBasisRequest;
+import com.trading.signals.dto.BulkSignalIdsRequest;
+import com.trading.signals.dto.BulkSignalResult;
 import com.trading.signals.dto.CreateSignalRequest;
 import com.trading.signals.dto.SignalQuoteResponse;
 import com.trading.signals.dto.SignalResponse;
@@ -30,6 +33,7 @@ public class SignalController {
     private final SheetSyncService sheetSyncService;
     private final GoogleFinancePriceService googleFinancePriceService;
     private final SignalScoringService scoringService;
+    private final SignalBulkService bulkService;
 
     @GetMapping
     public ResponseEntity<ApiResponse<List<SignalResponse>>> list(
@@ -54,6 +58,19 @@ public class SignalController {
     @DeleteMapping("/{id}")
     public ResponseEntity<ApiResponse<SignalResponse>> cancel(@PathVariable Long id) {
         return ResponseEntity.ok(ApiResponse.success(signalService.cancel(id)));
+    }
+
+    /** Cancels each selected signal; ones with an open position are refused and reported per signal. */
+    @PostMapping("/bulk/cancel")
+    public ResponseEntity<ApiResponse<BulkSignalResult>> bulkCancel(@Valid @RequestBody BulkSignalIdsRequest req) {
+        return ResponseEntity.ok(ApiResponse.success(bulkService.cancel(req.ids())));
+    }
+
+    /** Sets the SL closing basis on each selected signal, reporting the outcome per signal. */
+    @PostMapping("/bulk/closing-basis")
+    public ResponseEntity<ApiResponse<BulkSignalResult>> bulkClosingBasis(
+            @Valid @RequestBody BulkClosingBasisRequest req) {
+        return ResponseEntity.ok(ApiResponse.success(bulkService.setClosingBasis(req.ids(), req.closingBasis())));
     }
 
     @GetMapping("/quotes")

@@ -24,6 +24,9 @@ import { SummaryStrip } from '../components/ui/SummaryStrip'
 import { quotesRefetchInterval } from '../lib/quotesPolling'
 import { useIsPhone } from '../hooks/useMediaQuery'
 import { SignalCards } from '../components/signals/SignalCards'
+import { BulkActionBar } from '../components/signals/BulkActionBar'
+import { actionableRows, unselectableReason } from '../lib/signalBulk'
+import { useSignalBulkActions } from '../hooks/useSignalBulkActions'
 
 const SIGNAL_COLUMN_OPTIONS = DEFAULT_SIGNAL_COLUMNS.map(key => ({ key, label: SIGNAL_COLUMN_LABELS[key] }))
 const EMPTY = { symbol: '', entryPrice: '', stopLoss: '', target: '', closingBasis: 'DAILY' as StopLossBasis, notes: '' }
@@ -64,6 +67,7 @@ export function SignalsPage() {
   const [openId, setOpenId] = useState<number | null>(null)
   const isPhone = useIsPhone()
   const [notice, setNotice] = useState<Notice | null>(null)
+  const [selected, setSelected] = useState<ReadonlySet<number>>(new Set())
   const [filters, setFilters] = useState<SignalFilters>(NO_FILTERS)
   const [sort, setSort] = useState<SignalSort>('rank')
   const [columns, setColumnsState] = useState<SignalColumnKey[]>(() =>
@@ -111,6 +115,28 @@ export function SignalsPage() {
   const quotesMap = useMemo(() => new Map<number, SignalQuote>(quotes.map(q => [q.signalId, q])), [quotes])
   const rows = useMemo(() => filterAndSortSignals(signals, quotesMap, filters, sort), [signals, quotesMap, filters, sort])
   const summary = summarize(signals, quotesMap, occupiedSignalIds)
+  const bulkRows = actionableRows(rows, selected, occupiedSignalIds)
+  const selectableIds = rows
+    .filter(r => unselectableReason(r.sig, occupiedSignalIds.has(r.sig.id)) === null)
+    .map(r => r.sig.id)
+  const allVisibleSelected = selectableIds.length > 0 && selectableIds.every(id => selected.has(id))
+  const bulk = useSignalBulkActions({
+    onNotice: setNotice,
+    onDone: failedIds => setSelected(new Set(failedIds)),
+  })
+
+  const toggleSelected = (id: number) => setSelected(prev => {
+    const next = new Set(prev)
+    if (next.has(id)) next.delete(id)
+    else next.add(id)
+    return next
+  })
+  const toggleAllVisible = () => setSelected(prev => {
+    const next = new Set(prev)
+    selectableIds.forEach(id => (allVisibleSelected ? next.delete(id) : next.add(id)))
+    return next
+  })
+
   const openSignal = openId == null ? null : signals.find(s => s.id === openId) ?? null
 
   const refreshSignals = () => {
@@ -308,11 +334,21 @@ export function SignalsPage() {
         </div>
       </section>
 
+      {!isPhone && bulkRows.length > 0 && (
+        <BulkActionBar selected={bulkRows} isPending={bulk.isPending}
+                       onRun={(action, ids) => bulk.mutate({ action, ids })}
+                       onClear={() => setSelected(new Set())} />
+      )}
+
       <div className="mt-4 max-h-[70vh] overflow-auto rounded-xl border border-gray-200 bg-surface">
         {isPhone ? <SignalCards rows={rows} onOpen={setOpenId} /> : (
         <table className="min-w-full text-sm">
           <thead className="sticky top-0 z-10 border-b border-gray-200 bg-gray-50 text-left text-xs font-medium uppercase tracking-wide text-gray-500">
             <tr>
+              <th className="w-10 px-3 py-2.5">
+                <input type="checkbox" aria-label="Select all active signals" checked={allVisibleSelected}
+                       disabled={!selectableIds.length || bulk.isPending} onChange={toggleAllVisible} />
+              </th>
               <th className={thCls}>#</th>
               <th className={thCls}>Symbol</th>
               {columns.map(key => (
@@ -337,6 +373,7 @@ export function SignalsPage() {
               if (isEditing && editState) {
                 return (
                   <tr key={sig.id} className="bg-accent-50/40">
+                    <td className="px-3 py-2" />
                     <td className="px-3 py-2 text-gray-300">—</td>
                     <td className="px-3 py-2 font-semibold text-gray-900">{sig.symbol}</td>
                     {cells}
@@ -361,11 +398,18 @@ export function SignalsPage() {
               }
 
               const active = sig.status === 'ACTIVE'
+              const blockReason = unselectableReason(sig, hasPosition)
+              const isSelected = selected.has(sig.id) && blockReason === null
               return (
                 <tr key={sig.id} tabIndex={0} onClick={() => setOpenId(sig.id)}
                     onKeyDown={e => { if (e.key === 'Enter' && e.target === e.currentTarget) setOpenId(sig.id) }}
                     className={`cursor-pointer transition-colors hover:bg-accent-50/40 focus:bg-accent-50/60 focus:outline-none ${
-                      active ? '' : 'opacity-60'}`}>
+                      active ? '' : 'opacity-60'} ${isSelected ? 'bg-accent-50/60' : ''}`}>
+                  <td className="px-3 py-2.5" onClick={e => e.stopPropagation()}>
+                    <input type="checkbox" aria-label={`Select ${sig.symbol}`} title={blockReason ?? 'Select for a bulk action'}
+                           checked={isSelected} disabled={blockReason !== null || bulk.isPending}
+                           onChange={() => toggleSelected(sig.id)} />
+                  </td>
                   <td className="px-3 py-2.5">
                     {active && quote?.rank != null
                       ? <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-accent-100 text-xs font-semibold text-accent-600">{quote.rank}</span>
