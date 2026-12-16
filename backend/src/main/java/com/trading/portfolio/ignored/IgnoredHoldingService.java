@@ -15,6 +15,7 @@ import java.util.regex.Pattern;
 public class IgnoredHoldingService {
 
     private static final Pattern SYMBOL = Pattern.compile("^[A-Z0-9&_-]{1,40}$");
+    static final int MAX_IGNORED = 200;
 
     private final IgnoredHoldingRepository repository;
 
@@ -32,6 +33,10 @@ public class IgnoredHoldingService {
     @Transactional
     public String ignore(Long userId, String rawSymbol) {
         String symbol = normalise(rawSymbol);
+        List<String> current = repository.findSymbolsByUserId(userId);
+        if (!current.contains(symbol) && current.size() >= MAX_IGNORED) {
+            throw new IllegalArgumentException("You can ignore at most " + MAX_IGNORED + " symbols. Remove one first.");
+        }
         repository.insertIfAbsent(userId, symbol);
         return symbol;
     }

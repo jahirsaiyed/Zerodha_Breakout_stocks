@@ -11,7 +11,11 @@ public interface JobRunRepository extends JpaRepository<JobRun, Long> {
     long countByJobAndOutcomeAndRanAtBetween(String job, JobRun.Outcome outcome,
                                              LocalDateTime from, LocalDateTime to);
 
-    long countByJobAndRanAtBetween(String job, LocalDateTime from, LocalDateTime to);
+    @org.springframework.data.jpa.repository.Query(
+            "select r.ranAt from JobRun r where r.job = :job and r.ranAt between :from and :to")
+    java.util.List<LocalDateTime> findRunTimes(@org.springframework.data.repository.query.Param("job") String job,
+                                               @org.springframework.data.repository.query.Param("from") LocalDateTime from,
+                                               @org.springframework.data.repository.query.Param("to") LocalDateTime to);
 
     boolean existsByJobAndOutcomeAndRanAtAfter(String job, JobRun.Outcome outcome, LocalDateTime after);
 

@@ -16,6 +16,7 @@ export function EstimatedExitEditor({ positionId, onSaved }: { positionId: numbe
     mutationFn: (exitPrice: number) => api.patch(`/portfolio/positions/${positionId}/exit-price`, { exitPrice }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['positions'] })
+      qc.invalidateQueries({ queryKey: ['orders'] })
       onSaved()
     },
   })

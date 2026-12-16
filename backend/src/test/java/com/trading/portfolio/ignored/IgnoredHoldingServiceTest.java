@@ -40,4 +40,15 @@ class IgnoredHoldingServiceTest {
         assertThat(service.unignore(1L, "infy")).isEqualTo("INFY");
         verify(repository).deleteById(new IgnoredHolding.Key(1L, "INFY"));
     }
+
+    @Test
+    void ignore_refusesBeyondTheCap() {
+        java.util.List<String> full = java.util.stream.IntStream.range(0, IgnoredHoldingService.MAX_IGNORED)
+                .mapToObj(i -> "S" + i).toList();
+        org.mockito.Mockito.when(repository.findSymbolsByUserId(1L)).thenReturn(full);
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.ignore(1L, "INFY"))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("at most 200");
+        org.assertj.core.api.Assertions.assertThat(service.ignore(1L, "s5")).isEqualTo("S5"); // already there: fine
+    }
 }

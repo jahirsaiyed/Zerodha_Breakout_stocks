@@ -201,7 +201,11 @@ public class DailyScheduler {
         }
 
         if (!health.isEmpty()) {
-            msg.append("\n\n").append(autopilotStatus.block(config, health));
+            try {
+                msg.append("\n\n").append(autopilotStatus.block(config, health));
+            } catch (RuntimeException e) {
+                log.warn("[NOTIFY] autopilot block failed for userId={}: {}", userId, e.getMessage());
+            }
         }
 
         notificationService.notifyUser(userId, msg.toString());

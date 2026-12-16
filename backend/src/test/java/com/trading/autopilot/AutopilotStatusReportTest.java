@@ -36,7 +36,7 @@ class AutopilotStatusReportTest {
     @Mock PositionRepository positions;
 
     private AutopilotStatusReport report() {
-        return new AutopilotStatusReport(jobRuns, positions, Clock.fixed(SUMMARY_TIME.toInstant(), IST));
+        return new AutopilotStatusReport(jobRuns, positions, Clock.fixed(SUMMARY_TIME.toInstant(), IST), java.time.ZoneOffset.UTC);
     }
 
     private static UserConfig config(boolean connected) {
@@ -60,12 +60,25 @@ class AutopilotStatusReportTest {
                 sat.toLocalDate().atStartOfDay(IST), sat)).isZero();
     }
 
+    /** One recorded run per cron tick, skipping the given number of ticks at the start of the day. */
+    private void runsOnTicks(String job, String cron, int skipFirst) {
+        ZonedDateTime start = SUMMARY_TIME.toLocalDate().atStartOfDay(IST);
+        List<java.time.LocalDateTime> runs = new java.util.ArrayList<>();
+        ZonedDateTime t = org.springframework.scheduling.support.CronExpression.parse(cron).next(start.minusSeconds(1));
+        int i = 0;
+        while (t != null && t.isBefore(SUMMARY_TIME.minusMinutes(1))) {
+            if (i++ >= skipFirst) runs.add(t.toLocalDateTime().plusSeconds(2));
+            t = org.springframework.scheduling.support.CronExpression.parse(cron).next(t);
+        }
+        when(jobRuns.findRunTimes(eq(job), any(), any())).thenReturn(runs);
+    }
+
     @Test
     @DisplayName("a healthy day: connected, order count and run counts, no warnings")
     void healthyDay() {
-        when(jobRuns.countByJobAndRanAtBetween(eq("core-loop"), any(), any())).thenReturn(27L);
-        when(jobRuns.countByJobAndRanAtBetween(eq("fill-check"), any(), any())).thenReturn(80L);
-        when(jobRuns.countByJobAndRanAtBetween(eq("holdings-reconcile"), any(), any())).thenReturn(14L);
+        runsOnTicks("core-loop", PortfolioScheduler.CORE_LOOP_CRON, 0);
+        runsOnTicks("fill-check", PortfolioScheduler.FILL_CHECK_CRON, 1);
+        runsOnTicks("holdings-reconcile", HoldingsReconciler.HOLDINGS_CRON, 0);
         when(positions.countByUserIdAndEntrySourceAndOpenedAtAfter(eq(1L), eq(EntrySource.AUTO), any())).thenReturn(2L);
         AutopilotStatusReport report = report();
 
@@ -81,9 +94,9 @@ class AutopilotStatusReportTest {
     @Test
     @DisplayName("missed runs and failures are called out; disconnected and paused are shown")
     void sleepyDay() {
-        when(jobRuns.countByJobAndRanAtBetween(eq("core-loop"), any(), any())).thenReturn(9L);
-        when(jobRuns.countByJobAndRanAtBetween(eq("fill-check"), any(), any())).thenReturn(81L);
-        when(jobRuns.countByJobAndRanAtBetween(eq("holdings-reconcile"), any(), any())).thenReturn(14L);
+        runsOnTicks("core-loop", PortfolioScheduler.CORE_LOOP_CRON, 18);
+        runsOnTicks("fill-check", PortfolioScheduler.FILL_CHECK_CRON, 0);
+        runsOnTicks("holdings-reconcile", HoldingsReconciler.HOLDINGS_CRON, 0);
         when(jobRuns.countByJobAndOutcomeAndRanAtBetween(eq("fill-check"), eq(JobRun.Outcome.ERROR), any(), any()))
                 .thenReturn(3L);
         UserConfig config = config(false);
@@ -106,15 +119,39 @@ class AutopilotStatusReportTest {
         AutopilotStatusReport report = report();
         report.todaysJobHealth();
 
-        org.mockito.Mockito.verify(jobRuns).countByJobAndRanAtBetween("core-loop",
+        org.mockito.Mockito.verify(jobRuns).findRunTimes("core-loop",
                 SUMMARY_TIME.toLocalDate().atStartOfDay(), SUMMARY_TIME.minusMinutes(1).toLocalDateTime());
     }
 
     @Test
-    @DisplayName("JobHealth.missing tolerates one missed run")
+    @DisplayName("tolerance: one missed run, or about 5% for the 5-minute fill check")
     void tolerance() {
         assertThat(new AutopilotStatusReport.JobHealth("x", 26, 27, 0).missing()).isFalse();
         assertThat(new AutopilotStatusReport.JobHealth("x", 25, 27, 0).missing()).isTrue();
-        assertThat(List.of()).isEmpty();
+        assertThat(new AutopilotStatusReport.JobHealth("x", 77, 81, 0).missing()).isFalse();
+        assertThat(new AutopilotStatusReport.JobHealth("x", 76, 81, 0).missing()).isTrue();
+    }
+
+    @Test
+    @DisplayName("extra runs in one slot (a startup catch-up) don't cover a missed slot elsewhere")
+    void catchUpRunDoesNotMaskMissedTicks() {
+        ZonedDateTime nine = ZonedDateTime.of(2026, 12, 16, 9, 0, 0, 0, IST);
+        List<ZonedDateTime> ticks = List.of(nine, nine.plusMinutes(15), nine.plusMinutes(30));
+        List<java.time.LocalDateTime> runs = List.of(
+                nine.toLocalDateTime().plusSeconds(1),
+                nine.toLocalDateTime().plusMinutes(7),            // catch-up, same slot as 09:00
+                nine.plusMinutes(30).toLocalDateTime().plusSeconds(1));
+
+        assertThat(AutopilotStatusReport.coveredTicks(ticks, runs)).isEqualTo(2);
+    }
+
+    @Test
+    @DisplayName("auto orders are counted from IST midnight, expressed in the JVM's zone (UTC)")
+    void autoOrdersFromIstMidnight() {
+        AutopilotStatusReport report = report();
+        report.block(config(true), List.of());
+
+        org.mockito.Mockito.verify(positions).countByUserIdAndEntrySourceAndOpenedAtAfter(1L, EntrySource.AUTO,
+                java.time.LocalDateTime.of(2026, 12, 15, 18, 30));
     }
 }
