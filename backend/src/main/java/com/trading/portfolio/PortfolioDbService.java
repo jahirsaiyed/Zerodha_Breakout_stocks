@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * Encapsulates all @Transactional DB operations for the portfolio engine.
@@ -26,6 +27,12 @@ public class PortfolioDbService {
 
     private static final List<PositionStatus> ACTIVE_STATUSES =
             List.of(PositionStatus.PENDING_ENTRY, PositionStatus.ACTIVE);
+    /** A full exit by any route. CANCELLED (entry never filled) is not a close, so the signal stays tradeable. */
+    private static final List<PositionStatus> CLOSED_STATUSES =
+            List.of(PositionStatus.CLOSED_TARGET, PositionStatus.CLOSED_SL, PositionStatus.CLOSED_MANUAL);
+    /** Open or closed: either way the user has already traded the signal and must not be entered again. */
+    private static final List<PositionStatus> TRADED_STATUSES =
+            Stream.concat(ACTIVE_STATUSES.stream(), CLOSED_STATUSES.stream()).toList();
 
     private final UserConfigRepository userConfigRepository;
     private final UserRepository userRepository;
@@ -60,8 +67,14 @@ public class PortfolioDbService {
                 .filter(s -> includeInstagram || s.getSource() != SignalSource.INSTAGRAM)
                 .filter(s -> !occupiedSymbols.contains(s.getSymbol()))
                 .filter(s -> !positionRepository.existsByUserIdAndSignalIdAndStatusIn(
-                        userId, s.getId(), ACTIVE_STATUSES))
+                        userId, s.getId(), TRADED_STATUSES))
                 .toList();
+    }
+
+    /** True once the user has fully exited a position on this signal; signals are shared, so this is per user. */
+    @Transactional(readOnly = true)
+    public boolean hasClosedPosition(Long userId, Long signalId) {
+        return positionRepository.existsByUserIdAndSignalIdAndStatusIn(userId, signalId, CLOSED_STATUSES);
     }
 
     @Transactional(readOnly = true)

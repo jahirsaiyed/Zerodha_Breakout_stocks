@@ -19,6 +19,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -86,6 +87,43 @@ class PortfolioDbServiceTest {
 
         assertThat(db.getCandidateSignals(1L, Set.of(), false)).extracting(Signal::getSymbol).containsExactly("TCS");
         assertThat(db.getCandidateSignals(1L, Set.of(), true)).extracting(Signal::getSymbol).containsExactly("TCS", "INFY");
+    }
+
+    @Test
+    @DisplayName("getCandidateSignals leaves out signals the user has already traded and closed")
+    void getCandidateSignals_excludesSignalsWithOpenOrClosedPositions() {
+        when(signalRepository.findByStatus(SignalStatus.ACTIVE)).thenReturn(sheetAndInstagramSignals());
+        // Signal 1 (TCS) has a CLOSED_SL position for this user; signal 2 (INFY) has none.
+        when(positionRepository.existsByUserIdAndSignalIdAndStatusIn(eq(1L), anyLong(), any()))
+                .thenAnswer(inv -> {
+                    Long signalId = inv.getArgument(1);
+                    List<PositionStatus> statuses = inv.getArgument(2);
+                    return signalId == 1L && statuses.contains(PositionStatus.CLOSED_SL);
+                });
+
+        assertThat(db.getCandidateSignals(1L, Set.of(), true)).extracting(Signal::getSymbol).containsExactly("INFY");
+    }
+
+    @Test
+    @DisplayName("getCandidateSignals keeps a signal whose only position was CANCELLED (entry never filled)")
+    void getCandidateSignals_cancelledOnly_stillCandidate() {
+        when(signalRepository.findByStatus(SignalStatus.ACTIVE)).thenReturn(sheetAndInstagramSignals());
+        // Every signal has a CANCELLED position: true only if the query asks about CANCELLED.
+        when(positionRepository.existsByUserIdAndSignalIdAndStatusIn(eq(1L), anyLong(), any()))
+                .thenAnswer(inv -> inv.<List<PositionStatus>>getArgument(2).contains(PositionStatus.CANCELLED));
+
+        assertThat(db.getCandidateSignals(1L, Set.of(), true)).extracting(Signal::getSymbol)
+                .containsExactly("TCS", "INFY");
+    }
+
+    @Test
+    @DisplayName("hasClosedPosition checks only the closed statuses, not CANCELLED")
+    void hasClosedPosition_queriesClosedStatusesOnly() {
+        when(positionRepository.existsByUserIdAndSignalIdAndStatusIn(1L, 7L,
+                List.of(PositionStatus.CLOSED_TARGET, PositionStatus.CLOSED_SL, PositionStatus.CLOSED_MANUAL)))
+                .thenReturn(true);
+
+        assertThat(db.hasClosedPosition(1L, 7L)).isTrue();
     }
 
     // ── markPositionCancelled ────────────────────────────────────────────────
