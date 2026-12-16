@@ -182,6 +182,23 @@ class ZerodhaBrokerAdapterTest {
                 .first().extracting(Holding::symbol).isEqualTo("AIIL");
     }
 
+    // ── reconciler helpers ────────────────────────────────────────────────────
+
+    @Test
+    @DisplayName("getCncDayNetQuantities delegates to apiClient")
+    void getCncDayNetQuantities_delegates() {
+        when(apiClient.getCncDayNetQuantities()).thenReturn(Map.of("INFY", -5));
+        assertThat(adapter.getCncDayNetQuantities()).containsEntry("INFY", -5);
+    }
+
+    @Test
+    @DisplayName("getTodaysExternalSells delegates to apiClient")
+    void getTodaysExternalSells_delegates() {
+        SellFill fill = new SellFill(new BigDecimal("106"), 10);
+        when(apiClient.getTodaysExternalSells("INFY")).thenReturn(java.util.Optional.of(fill));
+        assertThat(adapter.getTodaysExternalSells("INFY")).contains(fill);
+    }
+
     // ── getAvailableMargin ────────────────────────────────────────────────────
 
     @Test

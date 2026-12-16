@@ -1,5 +1,6 @@
 package com.trading.signals;
 
+import com.trading.portfolio.jobs.RecordedJob;
 import jakarta.annotation.PostConstruct;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
@@ -51,6 +52,7 @@ public class InstrumentCacheService {
         refresh();
     }
 
+    @RecordedJob("instrument-refresh")
     @Scheduled(cron = "0 0 8 * * MON-FRI", zone = "Asia/Kolkata")
     public void refresh() {
         try {

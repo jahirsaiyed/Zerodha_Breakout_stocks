@@ -94,6 +94,38 @@ For database backups:
 ./scripts/backup.sh         # pg_dump to ./backups/
 ```
 
+### Render free plan: keep the backend awake
+
+The backend's `render.yaml` uses Render's **free** plan, which puts the service to sleep after
+about 15 minutes without incoming HTTP traffic. **While it sleeps, no scheduled job runs** — no
+entry orders, fill checks, stop-loss checks or Telegram reminders.
+
+Set up an external keep-alive (e.g. [cron-job.org](https://cron-job.org), free):
+
+- URL: `https://<your-render-service>.onrender.com/actuator/health` (GET)
+- Every 10 minutes, Monday–Friday, 07:45–16:15 IST (≈190 instance-hours/month, inside the free 750)
+
+Also note:
+
+- Render's **free Postgres has a fixed lifetime**. Check its expiry date in the Render dashboard —
+  when it expires the whole system stops.
+- The Starter plan removes sleeping entirely, if you'd rather not rely on a keep-alive.
+- Every scheduled run is recorded in the `job_runs` table, so missed runs can be spotted.
+
+### Positions sold directly in Kite (`AUTOPILOT_HOLDINGS_MODE`)
+
+The holdings reconciler compares each ACTIVE position with your Kite holdings at :10 and :40 past
+each market hour and at 15:40. A position must look sold in two runs in a row before anything
+happens.
+
+- `REPORT` (default): only sends a Telegram "Would record …" message — nothing is changed.
+- `APPLY`: records the exit (or the reduced quantity) automatically.
+
+Leave it on `REPORT` for about a week. Switch to `APPLY` only when (a) no "would record" message
+was sent for a position you still hold, and (b) one deliberate small test sale in Kite was
+reported with the right quantity and price. The mode is an environment variable, so it can be
+changed in the Render dashboard without a code change.
+
 ## Environment Variables
 
 | Variable | Required | Description |
@@ -110,6 +142,7 @@ For database backups:
 | `TELEGRAM_ENABLED` | — | `true` to enable Telegram notifications |
 | `SHEETS_SPREADSHEET_ID` | — | Google Sheets spreadsheet ID for signal sync |
 | `SHEETS_CREDENTIALS_PATH` | — | Absolute path to service account JSON credentials file |
+| `AUTOPILOT_HOLDINGS_MODE` | — | `REPORT` (default) or `APPLY` — see “Positions sold directly in Kite” above |
 
 See `.env.example` for the complete list with descriptions.
 

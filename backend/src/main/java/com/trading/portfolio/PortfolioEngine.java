@@ -15,6 +15,7 @@ import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.Duration;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.*;
@@ -41,6 +42,14 @@ public class PortfolioEngine {
             List.of(PositionStatus.PENDING_ENTRY, PositionStatus.ACTIVE);
     private static final String ALREADY_CLOSED_MESSAGE = "You already traded and closed this signal";
 
+    /**
+     * Scheduled loop: wait this long for a user's lock before skipping them this tick. Kept short because
+     * all users share the single scheduler thread; a skipped user is picked up at the next tick.
+     */
+    private static final Duration SCHEDULED_LOCK_WAIT = Duration.ofSeconds(10);
+    /** HTTP Trade requests: kept under the Vercel /api proxy timeout so the user sees a clean 409. */
+    private static final Duration MANUAL_LOCK_WAIT = Duration.ofSeconds(15);
+
     private final PortfolioDbService db;
     private final BrokerAdapterFactory brokerAdapterFactory;
     private final SignalScoringService scoringService;
@@ -48,6 +57,7 @@ public class PortfolioEngine {
     private final ApplicationEventPublisher events;
     private final SignalService signalService;
     private final LivePriceService livePriceService;
+    private final UserTradeLock tradeLock;
 
     // ── Core loop ────────────────────────────────────────────────────────────
 
@@ -56,7 +66,11 @@ public class PortfolioEngine {
         log.info("[TRADE] START — {} connected user(s)", users.size());
         for (UserConfig config : users) {
             try {
-                runCoreLoopForUser(config);
+                boolean ran = tradeLock.tryRun(config.getUser().getId(), SCHEDULED_LOCK_WAIT,
+                        () -> runCoreLoopForUser(config));
+                if (!ran) {
+                    log.info("[TRADE] user={} skipped — loop already running", config.getUser().getId());
+                }
             } catch (BrokerTokenException e) {
                 log.warn("[TRADE] user={} skipped — token expired", config.getUser().getId());
             } catch (Exception e) {
@@ -268,6 +282,11 @@ public class PortfolioEngine {
      * Returns the newly created position ID.
      */
     public Long placeOrderForSignal(UserConfig config, Long signalId) {
+        return tradeLock.callOrThrow(config.getUser().getId(), MANUAL_LOCK_WAIT,
+                () -> placeOrderForSignalLocked(config, signalId));
+    }
+
+    private Long placeOrderForSignalLocked(UserConfig config, Long signalId) {
         Signal signal = validateEntryGuardrails(config, signalId);
 
         BrokerAdapter broker = brokerAdapterFactory.forUser(config);
@@ -329,6 +348,11 @@ public class PortfolioEngine {
      * to place the GTT target and activate the position exactly like an automated fill.
      */
     public Long recordManualOrder(UserConfig config, Long signalId, int quantity, BigDecimal avgPrice) {
+        return tradeLock.callOrThrow(config.getUser().getId(), MANUAL_LOCK_WAIT,
+                () -> recordManualOrderLocked(config, signalId, quantity, avgPrice));
+    }
+
+    private Long recordManualOrderLocked(UserConfig config, Long signalId, int quantity, BigDecimal avgPrice) {
         Signal signal = validateEntryGuardrails(config, signalId);
         BrokerAdapter broker = brokerAdapterFactory.forUser(config);
 
@@ -575,27 +599,47 @@ public class PortfolioEngine {
             db.getUserConfigByUserId(entry.getKey()).ifPresent(config -> {
                 try {
                     BrokerAdapter broker = brokerAdapterFactory.forUser(config);
-                    for (Position pos : entry.getValue()) {
-                        reconcileGtt(pos, broker);
-                    }
+                    boolean ran = tradeLock.tryRun(entry.getKey(), SCHEDULED_LOCK_WAIT, () -> {
+                        for (Position pos : entry.getValue()) {
+                            try {
+                                reconcileGtt(pos, broker);
+                            } catch (BrokerTokenException e) {
+                                throw e;
+                            } catch (RuntimeException e) {
+                                log.error("[GTT] pos={} error: {}", pos.getId(), e.getMessage(), e);
+                            }
+                        }
+                    });
+                    if (!ran) log.info("[GTT] user={} skipped — another run holds the lock", entry.getKey());
                 } catch (BrokerTokenException e) {
                     log.warn("[GTT] user={} skipped — token expired", entry.getKey());
+                } catch (RuntimeException e) {
+                    log.error("[GTT] user={} error: {}", entry.getKey(), e.getMessage(), e);
                 }
             });
         }
     }
 
-    private void reconcileGtt(Position pos, BrokerAdapter broker) {
+    /** Outcome of checking one position's target GTT. */
+    public enum GttCheck { NOT_TRIGGERED, TRIGGERED, UNKNOWN }
+
+    /**
+     * Checks the position's target GTT and books a triggered target (full or partial exit).
+     * Package-private so {@link HoldingsReconciler} can run it before comparing holdings.
+     */
+    public GttCheck reconcileGtt(Position pos, BrokerAdapter broker) {
         log.info("[GTT] checking pos={} symbol={} gttId={}", pos.getId(), pos.getSymbol(), pos.getGttOrderId());
         GttStatusResult gttStatus;
         try {
             gttStatus = broker.getGttStatus(pos.getGttOrderId());
-        } catch (BrokerNetworkException e) {
+        } catch (BrokerTokenException e) {
+            throw e;
+        } catch (BrokerException e) {
             log.warn("[GTT] could not fetch gttId={} for pos={}: {}", pos.getGttOrderId(), pos.getId(), e.getMessage());
-            return;
+            return GttCheck.UNKNOWN;
         }
 
-        if (!gttStatus.triggered()) return;
+        if (!gttStatus.triggered()) return GttCheck.NOT_TRIGGERED;
 
         BigDecimal fillPrice = gttStatus.filledPrice();
 
@@ -614,7 +658,7 @@ public class PortfolioEngine {
             db.closePosition(pos.getId(), PositionStatus.CLOSED_TARGET, pnl, fillPrice);
             events.publishEvent(new PositionClosedEvent(pos.getId(), pos.getSymbol(), PositionStatus.CLOSED_TARGET, pnl));
             log.info("[GTT] CLOSED_TARGET (full) pos={} symbol={} pnl={}", pos.getId(), pos.getSymbol(), pnl);
-            return;
+            return GttCheck.TRIGGERED;
         }
 
         // Partial exit: sold soldQty shares; keep remainder ACTIVE at breakeven SL.
@@ -624,6 +668,7 @@ public class PortfolioEngine {
                 pos.getId(), pos.getSymbol(), soldQty, remainingQty, fillPrice, breakevenSl));
         log.info("[GTT] PARTIAL_TARGET pos={} symbol={} sold={} remaining={} fillPrice={} breakevenSl={}",
                 pos.getId(), pos.getSymbol(), soldQty, remainingQty, fillPrice, breakevenSl);
+        return GttCheck.TRIGGERED;
     }
 
     // ── Closing-basis stop-loss check ─────────────────────────────────────────
@@ -820,6 +865,10 @@ public class PortfolioEngine {
     // ── Manual exit ───────────────────────────────────────────────────────────
 
     public void manualExit(Long positionId) {
+        withPositionLock(positionId, () -> { manualExitLocked(positionId); return null; });
+    }
+
+    private void manualExitLocked(Long positionId) {
         Position pos = db.getActivePositions().stream()
                 .filter(p -> p.getId().equals(positionId))
                 .findFirst()
@@ -865,6 +914,10 @@ public class PortfolioEngine {
      * the position stuck ACTIVE in this app forever with no way to close it.
      */
     public Long recordManualExit(Long positionId, BigDecimal exitPrice) {
+        return withPositionLock(positionId, () -> recordManualExitLocked(positionId, exitPrice));
+    }
+
+    private Long recordManualExitLocked(Long positionId, BigDecimal exitPrice) {
         Position pos = requireActivePosition(positionId);
         UserConfig config = requireConfig(pos);
 
@@ -898,6 +951,10 @@ public class PortfolioEngine {
      * never assumes the requested quantity landed or approximates the price from a quote.
      */
     public Long addQuantity(Long positionId, int addQty) {
+        return withPositionLock(positionId, () -> addQuantityLocked(positionId, addQty));
+    }
+
+    private Long addQuantityLocked(Long positionId, int addQty) {
         Position pos = requireActivePosition(positionId);
         UserConfig config = requireConfig(pos);
         if (Boolean.TRUE.equals(config.getTradingPaused())) {
@@ -929,6 +986,10 @@ public class PortfolioEngine {
      * no broker order is placed; the asserted {@code avgPrice} is used for the weighted average.
      */
     public Long recordAddQuantity(Long positionId, int addQty, BigDecimal avgPrice) {
+        return withPositionLock(positionId, () -> recordAddQuantityLocked(positionId, addQty, avgPrice));
+    }
+
+    private Long recordAddQuantityLocked(Long positionId, int addQty, BigDecimal avgPrice) {
         Position pos = requireActivePosition(positionId);
         UserConfig config = requireConfig(pos);
 
@@ -955,6 +1016,10 @@ public class PortfolioEngine {
      * avgEntryPrice is unaffected by a sell (cost basis of the remaining shares doesn't change).
      */
     public Long removeQuantity(Long positionId, int removeQty) {
+        return withPositionLock(positionId, () -> removeQuantityLocked(positionId, removeQty));
+    }
+
+    private Long removeQuantityLocked(Long positionId, int removeQty) {
         Position pos = requireActivePosition(positionId);
         validateRemovalQty(pos, removeQty);
         UserConfig config = requireConfig(pos);
@@ -981,6 +1046,10 @@ public class PortfolioEngine {
      * no broker order is placed.
      */
     public Long recordRemoveQuantity(Long positionId, int removeQty, BigDecimal salePrice) {
+        return withPositionLock(positionId, () -> recordRemoveQuantityLocked(positionId, removeQty, salePrice));
+    }
+
+    private Long recordRemoveQuantityLocked(Long positionId, int removeQty, BigDecimal salePrice) {
         Position pos = requireActivePosition(positionId);
         validateRemovalQty(pos, removeQty);
         UserConfig config = requireConfig(pos);
@@ -996,6 +1065,16 @@ public class PortfolioEngine {
 
         log.info("[REMOVE-QTY] DONE (manual) pos={} symbol={} qty={}", positionId, pos.getSymbol(), newQty);
         return positionId;
+    }
+
+    /**
+     * Runs a position change under the owning user's {@link UserTradeLock}, so it can't interleave with
+     * the holdings reconciler or an order run for the same user. Unknown ids run unlocked and fail inside.
+     */
+    private <T> T withPositionLock(Long positionId, java.util.function.Supplier<T> body) {
+        Long userId = db.getPositionById(positionId).map(p -> p.getUser().getId()).orElse(null);
+        if (userId == null) return body.get();
+        return tradeLock.callOrThrow(userId, MANUAL_LOCK_WAIT, body);
     }
 
     private Position requireActivePosition(Long positionId) {

@@ -1,5 +1,6 @@
 package com.trading.signals;
 
+import com.trading.portfolio.jobs.RecordedJob;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -18,12 +19,14 @@ public class SheetSyncScheduler {
     private final SheetsProperties sheetsProperties;
 
     /** Every 15 min, 09:00–15:45 IST, Mon–Fri */
+    @RecordedJob("sheet-sync")
     @Scheduled(cron = "0 0/15 9-15 * * MON-FRI", zone = "Asia/Kolkata")
     public void syncDuringMarketHours() {
         runSync("scheduled");
     }
 
     /** One final sync at exactly 16:00 IST */
+    @RecordedJob("sheet-sync-close")
     @Scheduled(cron = "0 0 16 * * MON-FRI", zone = "Asia/Kolkata")
     public void syncAtMarketClose() {
         runSync("market-close");

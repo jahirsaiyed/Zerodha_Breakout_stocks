@@ -24,6 +24,7 @@ class BulkOrderServiceTest {
 
     @Mock PortfolioEngine engine;
     @Mock PortfolioDbService db;
+    @org.mockito.Spy UserTradeLock tradeLock = new UserTradeLock();
     @InjectMocks BulkOrderService bulkOrderService;
 
     private final UserConfig config = UserConfig.builder().user(User.builder().id(1L).build()).build();
@@ -33,6 +34,16 @@ class BulkOrderServiceTest {
             Long id = (Long) idSymbol[i];
             when(db.getSignalById(id)).thenReturn(Optional.of(Signal.builder().id(id).symbol((String) idSymbol[i + 1]).build()));
         }
+    }
+
+    @Test
+    @DisplayName("bulk takes the user's trade lock once; busy lock → 409 without placing anything")
+    void placeOrders_lockBusy_throwsWithoutPlacing() {
+        doThrow(new TradeLockBusyException()).when(tradeLock).callOrThrow(eq(1L), any(), any());
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> bulkOrderService.placeOrders(config, List.of(3L)))
+                .isInstanceOf(TradeLockBusyException.class);
+        verifyNoInteractions(engine);
     }
 
     @Test

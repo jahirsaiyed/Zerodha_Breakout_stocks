@@ -35,6 +35,16 @@ class GlobalExceptionHandlerTest {
     }
 
     @Test
+    @DisplayName("TradeLockBusyException → 409 with retry message")
+    void handleTradeLockBusy_returns409() {
+        ResponseEntity<ApiResponse<Void>> res =
+                handler.handleTradeLockBusy(new com.trading.portfolio.TradeLockBusyException());
+
+        assertThat(res.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(res.getBody().error()).contains("try again");
+    }
+
+    @Test
     @DisplayName("BadCredentialsException → 401 with message")
     void handleBadCredentials_returns401() {
         ResponseEntity<ApiResponse<Void>> res =

@@ -47,6 +47,7 @@ class AdminControllerTest {
     @MockBean PortfolioEngine portfolioEngine;
     @MockBean JwtUtil jwtUtil;
     @MockBean PasswordResetService passwordResetService;
+    @MockBean com.trading.portfolio.HoldingsReconciler holdingsReconciler;
 
     // ── GET /admin/health ─────────────────────────────────────────────────────
 
@@ -92,6 +93,17 @@ class AdminControllerTest {
     void health_unauthenticated_returns403() throws Exception {
         mockMvc.perform(get("/api/admin/health"))
                 .andExpect(status().isForbidden());
+    }
+
+    // ── POST /admin/portfolio/reconcile-holdings ──────────────────────────────
+
+    @Test
+    @WithMockUser(username = "admin@test.com", roles = "ADMIN")
+    @DisplayName("POST /admin/portfolio/reconcile-holdings runs the reconciler")
+    void reconcileHoldings_runsReconciler() throws Exception {
+        mockMvc.perform(post("/api/admin/portfolio/reconcile-holdings").with(csrf()))
+                .andExpect(status().isOk());
+        verify(holdingsReconciler).reconcileAll(false);
     }
 
     // ── GET /admin/users ──────────────────────────────────────────────────────

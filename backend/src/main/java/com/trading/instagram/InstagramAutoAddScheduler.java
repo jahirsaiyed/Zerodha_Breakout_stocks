@@ -1,5 +1,6 @@
 package com.trading.instagram;
 
+import com.trading.portfolio.jobs.RecordedJob;
 import com.trading.instagram.dto.AddToSignalsResult;
 import com.trading.notifications.NotificationService;
 import com.trading.users.UserConfigRepository;
@@ -29,6 +30,7 @@ public class InstagramAutoAddScheduler {
     private final InstagramTradeService instagramTradeService;
     private final NotificationService notificationService;
 
+    @RecordedJob("instagram-auto-add")
     @Scheduled(cron = "0 30 2 * * *", zone = "Asia/Kolkata")
     public void addRecentSetups() {
         List<Long> optedIn = userConfigRepository.findUserIdsWithAutoAddInstagramSignals();

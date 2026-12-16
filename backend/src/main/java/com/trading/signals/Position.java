@@ -74,4 +74,17 @@ public class Position {
 
     @Column(name = "near_stop_alerted_at")
     private LocalDateTime nearStopAlertedAt;
+
+    /** Set when the holdings reconciler first sees fewer shares held than this position's quantity. */
+    @Column(name = "exit_suspected_at")
+    private LocalDateTime exitSuspectedAt;
+
+    /** Shares held at {@link #exitSuspectedAt}; the reconciler acts only if the next run sees the same number. */
+    @Column(name = "exit_suspected_qty")
+    private Integer exitSuspectedQty;
+
+    /** True when the recorded exit price is the LTP fallback, not an actual sell price from Kite. */
+    @Builder.Default
+    @Column(name = "exit_price_estimated", nullable = false)
+    private boolean exitPriceEstimated = false;
 }

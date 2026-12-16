@@ -111,6 +111,16 @@ public class ZerodhaBrokerAdapter implements BrokerAdapter {
     }
 
     @Override
+    public Map<String, Integer> getCncDayNetQuantities() {
+        return apiClient.getCncDayNetQuantities();
+    }
+
+    @Override
+    public Optional<SellFill> getTodaysExternalSells(String symbol) {
+        return apiClient.getTodaysExternalSells(symbol);
+    }
+
+    @Override
     public BigDecimal getAvailableMargin() {
         return apiClient.getAvailableMargin();
     }

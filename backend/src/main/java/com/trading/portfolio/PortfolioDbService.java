@@ -326,6 +326,34 @@ public class PortfolioDbService {
         positionRepository.save(position);
     }
 
+    // ── Holdings reconciler state ────────────────────────────────────────────
+
+    @Transactional
+    public void markExitSuspected(Long positionId, int heldQty, LocalDateTime at) {
+        positionRepository.findById(positionId).ifPresent(p -> {
+            p.setExitSuspectedAt(at);
+            p.setExitSuspectedQty(heldQty);
+            positionRepository.save(p);
+        });
+    }
+
+    @Transactional
+    public void clearExitSuspected(Long positionId) {
+        positionRepository.findById(positionId).ifPresent(p -> {
+            p.setExitSuspectedAt(null);
+            p.setExitSuspectedQty(null);
+            positionRepository.save(p);
+        });
+    }
+
+    @Transactional
+    public void markExitPriceEstimated(Long positionId) {
+        positionRepository.findById(positionId).ifPresent(p -> {
+            p.setExitPriceEstimated(true);
+            positionRepository.save(p);
+        });
+    }
+
     @Transactional(readOnly = true)
     public Optional<Order> getEntryOrder(Long positionId) {
         return orderRepository.findFirstByPositionIdAndType(positionId, OrderType.ENTRY);

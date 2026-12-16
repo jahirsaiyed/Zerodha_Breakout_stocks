@@ -1,5 +1,6 @@
 package com.trading.portfolio;
 
+import com.trading.portfolio.jobs.RecordedJob;
 import com.trading.notifications.NotificationService;
 import com.trading.portfolio.dto.LivePositionResponse;
 import com.trading.signals.Position;
@@ -54,6 +55,7 @@ public class DailyScheduler {
 
     // ── 6:15 AM IST — Bulk-expire Zerodha tokens ─────────────────────────────
 
+    @RecordedJob("token-expiry")
     @Scheduled(cron = "0 15 6 * * MON-FRI", zone = "Asia/Kolkata")
     @Transactional
     public void expireAllTokens() {
@@ -69,6 +71,7 @@ public class DailyScheduler {
 
     // ── 8:00 AM IST — Zerodha re-login reminder ──────────────────────────────
 
+    @RecordedJob("relogin-reminder")
     @Scheduled(cron = "0 0 8 * * MON-FRI", zone = "Asia/Kolkata")
     @Transactional(readOnly = true)
     public void sendReloginReminders() {
@@ -95,6 +98,7 @@ public class DailyScheduler {
 
     // ── 3:45 PM IST — Daily P&L summary ─────────────────────────────────────
 
+    @RecordedJob("daily-summary")
     @Scheduled(cron = "0 45 15 * * MON-FRI", zone = "Asia/Kolkata")
     @Transactional(readOnly = true)
     public void sendDailySummary() {
