@@ -10,7 +10,8 @@ import java.time.ZoneId;
 import java.time.ZonedDateTime;
 
 /**
- * NSE regular trading session: Monday–Friday, 09:15–15:30 IST (both ends inclusive).
+ * NSE regular trading session: Monday–Friday, 09:15–15:30 IST. The whole 15:30 minute counts as open,
+ * so a cron tick at 15:30 that fires a few milliseconds late still runs.
  * Market holidays are not modelled — on a holiday Kite rejects orders and callers roll back,
  * the same as every scheduled job behaves today.
  */
@@ -39,7 +40,7 @@ public class MarketHours {
             return false;
         }
         LocalTime time = ist.toLocalTime();
-        return !time.isBefore(OPEN) && !time.isAfter(CLOSE);
+        return !time.isBefore(OPEN) && time.isBefore(CLOSE.plusMinutes(1));
     }
 
     public boolean isOpenNow() {

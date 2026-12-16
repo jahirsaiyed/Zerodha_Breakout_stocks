@@ -601,30 +601,40 @@ public class PortfolioEngine {
                     BrokerAdapter broker = brokerAdapterFactory.forUser(config);
                     boolean ran = tradeLock.tryRun(entry.getKey(), SCHEDULED_LOCK_WAIT, () -> {
                         for (Position pos : entry.getValue()) {
-                            reconcileGtt(pos, broker);
+                            try {
+                                reconcileGtt(pos, broker);
+                            } catch (BrokerTokenException e) {
+                                throw e;
+                            } catch (RuntimeException e) {
+                                log.error("[GTT] pos={} error: {}", pos.getId(), e.getMessage(), e);
+                            }
                         }
                     });
                     if (!ran) log.info("[GTT] user={} skipped — another run holds the lock", entry.getKey());
                 } catch (BrokerTokenException e) {
                     log.warn("[GTT] user={} skipped — token expired", entry.getKey());
+                } catch (RuntimeException e) {
+                    log.error("[GTT] user={} error: {}", entry.getKey(), e.getMessage(), e);
                 }
             });
         }
     }
 
     /** Outcome of checking one position's target GTT. */
-    enum GttCheck { NOT_TRIGGERED, TRIGGERED, UNKNOWN }
+    public enum GttCheck { NOT_TRIGGERED, TRIGGERED, UNKNOWN }
 
     /**
      * Checks the position's target GTT and books a triggered target (full or partial exit).
      * Package-private so {@link HoldingsReconciler} can run it before comparing holdings.
      */
-    GttCheck reconcileGtt(Position pos, BrokerAdapter broker) {
+    public GttCheck reconcileGtt(Position pos, BrokerAdapter broker) {
         log.info("[GTT] checking pos={} symbol={} gttId={}", pos.getId(), pos.getSymbol(), pos.getGttOrderId());
         GttStatusResult gttStatus;
         try {
             gttStatus = broker.getGttStatus(pos.getGttOrderId());
-        } catch (BrokerNetworkException e) {
+        } catch (BrokerTokenException e) {
+            throw e;
+        } catch (BrokerException e) {
             log.warn("[GTT] could not fetch gttId={} for pos={}: {}", pos.getGttOrderId(), pos.getId(), e.getMessage());
             return GttCheck.UNKNOWN;
         }
@@ -855,6 +865,10 @@ public class PortfolioEngine {
     // ── Manual exit ───────────────────────────────────────────────────────────
 
     public void manualExit(Long positionId) {
+        withPositionLock(positionId, () -> { manualExitLocked(positionId); return null; });
+    }
+
+    private void manualExitLocked(Long positionId) {
         Position pos = db.getActivePositions().stream()
                 .filter(p -> p.getId().equals(positionId))
                 .findFirst()
@@ -900,6 +914,10 @@ public class PortfolioEngine {
      * the position stuck ACTIVE in this app forever with no way to close it.
      */
     public Long recordManualExit(Long positionId, BigDecimal exitPrice) {
+        return withPositionLock(positionId, () -> recordManualExitLocked(positionId, exitPrice));
+    }
+
+    private Long recordManualExitLocked(Long positionId, BigDecimal exitPrice) {
         Position pos = requireActivePosition(positionId);
         UserConfig config = requireConfig(pos);
 
@@ -933,6 +951,10 @@ public class PortfolioEngine {
      * never assumes the requested quantity landed or approximates the price from a quote.
      */
     public Long addQuantity(Long positionId, int addQty) {
+        return withPositionLock(positionId, () -> addQuantityLocked(positionId, addQty));
+    }
+
+    private Long addQuantityLocked(Long positionId, int addQty) {
         Position pos = requireActivePosition(positionId);
         UserConfig config = requireConfig(pos);
         if (Boolean.TRUE.equals(config.getTradingPaused())) {
@@ -964,6 +986,10 @@ public class PortfolioEngine {
      * no broker order is placed; the asserted {@code avgPrice} is used for the weighted average.
      */
     public Long recordAddQuantity(Long positionId, int addQty, BigDecimal avgPrice) {
+        return withPositionLock(positionId, () -> recordAddQuantityLocked(positionId, addQty, avgPrice));
+    }
+
+    private Long recordAddQuantityLocked(Long positionId, int addQty, BigDecimal avgPrice) {
         Position pos = requireActivePosition(positionId);
         UserConfig config = requireConfig(pos);
 
@@ -990,6 +1016,10 @@ public class PortfolioEngine {
      * avgEntryPrice is unaffected by a sell (cost basis of the remaining shares doesn't change).
      */
     public Long removeQuantity(Long positionId, int removeQty) {
+        return withPositionLock(positionId, () -> removeQuantityLocked(positionId, removeQty));
+    }
+
+    private Long removeQuantityLocked(Long positionId, int removeQty) {
         Position pos = requireActivePosition(positionId);
         validateRemovalQty(pos, removeQty);
         UserConfig config = requireConfig(pos);
@@ -1016,6 +1046,10 @@ public class PortfolioEngine {
      * no broker order is placed.
      */
     public Long recordRemoveQuantity(Long positionId, int removeQty, BigDecimal salePrice) {
+        return withPositionLock(positionId, () -> recordRemoveQuantityLocked(positionId, removeQty, salePrice));
+    }
+
+    private Long recordRemoveQuantityLocked(Long positionId, int removeQty, BigDecimal salePrice) {
         Position pos = requireActivePosition(positionId);
         validateRemovalQty(pos, removeQty);
         UserConfig config = requireConfig(pos);
@@ -1031,6 +1065,16 @@ public class PortfolioEngine {
 
         log.info("[REMOVE-QTY] DONE (manual) pos={} symbol={} qty={}", positionId, pos.getSymbol(), newQty);
         return positionId;
+    }
+
+    /**
+     * Runs a position change under the owning user's {@link UserTradeLock}, so it can't interleave with
+     * the holdings reconciler or an order run for the same user. Unknown ids run unlocked and fail inside.
+     */
+    private <T> T withPositionLock(Long positionId, java.util.function.Supplier<T> body) {
+        Long userId = db.getPositionById(positionId).map(p -> p.getUser().getId()).orElse(null);
+        if (userId == null) return body.get();
+        return tradeLock.callOrThrow(userId, MANUAL_LOCK_WAIT, body);
     }
 
     private Position requireActivePosition(Long positionId) {

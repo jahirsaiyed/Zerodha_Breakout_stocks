@@ -5,6 +5,7 @@ import com.trading.broker.BrokerAdapterFactory;
 import com.trading.broker.BrokerException;
 import com.trading.broker.BrokerTokenException;
 import com.trading.broker.Holding;
+import com.trading.broker.SellFill;
 import com.trading.common.MarketHours;
 import com.trading.notifications.NotificationService;
 import com.trading.portfolio.PortfolioEngine.GttCheck;
@@ -165,23 +166,14 @@ public class HoldingsReconciler {
                         userId, pos.getSymbol(), perSymbol.get(pos.getSymbol()));
                 continue;
             }
-            int held = Math.max(0, snapshot.held().getOrDefault(pos.getSymbol(), 0));
-            if (held >= pos.getQuantity()) {
-                matched++;
-                if (pos.getExitSuspectedAt() != null) db.clearExitSuspected(pos.getId());
-                reported.remove(pos.getId());
-                continue;
+            try {
+                if (checkPosition(userId, broker, snapshot, pos)) matched++;
+                else differing++;
+            } catch (BrokerTokenException e) {
+                throw e;
+            } catch (RuntimeException e) {
+                log.error("[HOLDINGS] user={} pos={} error: {}", userId, pos.getId(), e.getMessage(), e);
             }
-            differing++;
-            boolean confirmed = pos.getExitSuspectedAt() != null
-                    && Integer.valueOf(held).equals(pos.getExitSuspectedQty());
-            if (!confirmed) {
-                db.markExitSuspected(pos.getId(), held, now());
-                log.info("[HOLDINGS] user={} pos={} symbol={} qty={} held={} — suspected, will confirm next run",
-                        userId, pos.getId(), pos.getSymbol(), pos.getQuantity(), held);
-                continue;
-            }
-            recordSale(userId, broker, snapshot, pos, held);
         }
 
         if (sendDailyLine) {
@@ -189,12 +181,40 @@ public class HoldingsReconciler {
         }
     }
 
+    /** Returns true when Kite holds at least the position's quantity. */
+    private boolean checkPosition(Long userId, BrokerAdapter broker, Snapshot snapshot, Position pos) {
+        int held = Math.max(0, snapshot.held().getOrDefault(pos.getSymbol(), 0));
+        if (held >= pos.getQuantity()) {
+            if (pos.getExitSuspectedAt() != null) db.clearExitSuspected(pos.getId());
+            reported.remove(pos.getId());
+            return true;
+        }
+        boolean confirmed = pos.getExitSuspectedAt() != null
+                && Integer.valueOf(held).equals(pos.getExitSuspectedQty());
+        if (!confirmed) {
+            db.markExitSuspected(pos.getId(), held, now());
+            log.info("[HOLDINGS] user={} pos={} symbol={} qty={} held={} — suspected, will confirm next run",
+                    userId, pos.getId(), pos.getSymbol(), pos.getQuantity(), held);
+            return false;
+        }
+        recordSale(userId, broker, snapshot, pos, held);
+        return false;
+    }
+
     /** Runs the GTT reconcile for each position with a target; returns ids not safe to compare this run. */
     private Set<Long> reconcileTargetsFirst(List<Position> active, BrokerAdapter broker) {
         Set<Long> unsettled = new HashSet<>();
         for (Position pos : active) {
             if (pos.getGttOrderId() == null) continue;
-            GttCheck check = engine.reconcileGtt(pos, broker);
+            GttCheck check;
+            try {
+                check = engine.reconcileGtt(pos, broker);
+            } catch (BrokerTokenException e) {
+                throw e;
+            } catch (RuntimeException e) {
+                log.error("[HOLDINGS] pos={} GTT check failed: {}", pos.getId(), e.getMessage(), e);
+                check = GttCheck.UNKNOWN;
+            }
             if (check != GttCheck.NOT_TRIGGERED) unsettled.add(pos.getId());
         }
         return unsettled;
@@ -211,17 +231,37 @@ public class HoldingsReconciler {
         return new Snapshot(held, ltp);
     }
 
-    private void recordSale(Long userId, BrokerAdapter broker, Snapshot snapshot, Position pos, int held) {
+    private void recordSale(Long userId, BrokerAdapter broker, Snapshot snapshot, Position stale, int held) {
+        // The list was loaded before the broker calls: act only on the position as it is now.
+        Optional<Position> current = db.getPositionById(stale.getId())
+                .filter(p -> p.getStatus() == PositionStatus.ACTIVE && p.getQuantity() == stale.getQuantity());
+        if (current.isEmpty()) {
+            log.info("[HOLDINGS] pos={} changed during this run — re-checking next run", stale.getId());
+            return;
+        }
+        Position pos = current.get();
         int soldQty = pos.getQuantity() - held;
-        Optional<BigDecimal> sellPrice = safely(() -> broker.getTodaysSellAvgPrice(pos.getSymbol()));
-        boolean estimated = sellPrice.isEmpty();
-        Optional<BigDecimal> price = sellPrice.or(() -> lastPrice(broker, snapshot, pos.getSymbol()));
+        Optional<SellFill> sells = safely(() -> broker.getTodaysExternalSells(pos.getSymbol()));
 
+        // A symbol missing from Kite's data is only evidence of a sale if Kite shows a sell of it today.
+        // Otherwise it may be a partial Kite response or a renamed symbol — never close on that.
+        if (!snapshot.held().containsKey(pos.getSymbol()) && sells.isEmpty()) {
+            notifyOnce(userId, pos, held, pos.getSymbol() + " isn't in your Kite holdings and there's no sale of it today. "
+                    + "Nothing was changed — if you sold it, record the exit from Positions.");
+            return;
+        }
+
+        // Kite's own price is used only when today's sells account for exactly the shares that left.
+        boolean exact = sells.isPresent() && sells.get().quantity() == soldQty;
+        Optional<BigDecimal> price = exact
+                ? Optional.of(sells.get().avgPrice())
+                : lastPrice(broker, snapshot, pos.getSymbol()).or(() -> sells.map(SellFill::avgPrice));
         if (price.isEmpty()) {
             notifyOnce(userId, pos, held, pos.getSymbol()
                     + " looks sold in Kite but no price is available — record it from Positions.");
             return;
         }
+        boolean estimated = !exact;
 
         String summary = describe(pos, held, soldQty, price.get(), estimated);
         if (mode == Mode.REPORT) {
@@ -247,7 +287,7 @@ public class HoldingsReconciler {
         return safely(() -> Optional.ofNullable(broker.getQuotes(List.of(symbol)).get(symbol)));
     }
 
-    private static Optional<BigDecimal> safely(java.util.function.Supplier<Optional<BigDecimal>> call) {
+    private static <T> Optional<T> safely(java.util.function.Supplier<Optional<T>> call) {
         try {
             return call.get();
         } catch (BrokerTokenException e) {

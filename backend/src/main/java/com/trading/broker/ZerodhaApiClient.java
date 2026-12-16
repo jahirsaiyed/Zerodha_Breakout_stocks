@@ -302,9 +302,12 @@ public class ZerodhaApiClient {
         return executeWithRetry(() -> parseCncDayNet(get("/portfolio/positions")));
     }
 
-    /** Quantity-weighted average price of today's filled CNC sells of {@code symbol}; empty if none. */
-    public Optional<BigDecimal> getTodaysSellAvgPrice(String symbol) {
-        return executeWithRetry(() -> parseTodaysSellAvg(get("/orders"), symbol));
+    /**
+     * Today's filled CNC sells of {@code symbol} that this app did not place (no {@code pos_} tag):
+     * quantity-weighted average price and total quantity. Empty if none.
+     */
+    public Optional<SellFill> getTodaysExternalSells(String symbol) {
+        return executeWithRetry(() -> parseTodaysExternalSells(get("/orders"), symbol));
     }
 
     static Map<String, Integer> parseCncDayNet(JsonNode positionsData) {
@@ -318,7 +321,7 @@ public class ZerodhaApiClient {
         return result;
     }
 
-    static Optional<BigDecimal> parseTodaysSellAvg(JsonNode orders, String symbol) {
+    static Optional<SellFill> parseTodaysExternalSells(JsonNode orders, String symbol) {
         if (!orders.isArray()) return Optional.empty();
         BigDecimal value = BigDecimal.ZERO;
         long qty = 0;
@@ -327,14 +330,16 @@ public class ZerodhaApiClient {
             if (filled <= 0
                     || !symbol.equalsIgnoreCase(o.path("tradingsymbol").asText())
                     || !"SELL".equalsIgnoreCase(o.path("transaction_type").asText())
-                    || !"CNC".equalsIgnoreCase(o.path("product").asText())) {
+                    || !"CNC".equalsIgnoreCase(o.path("product").asText())
+                    || o.path("tag").asText("").startsWith("pos_")) {
                 continue;
             }
             value = value.add(new BigDecimal(o.path("average_price").asText("0")).multiply(BigDecimal.valueOf(filled)));
             qty += filled;
         }
         if (qty == 0) return Optional.empty();
-        return Optional.of(value.divide(BigDecimal.valueOf(qty), 2, java.math.RoundingMode.HALF_UP));
+        return Optional.of(new SellFill(value.divide(BigDecimal.valueOf(qty), 2, java.math.RoundingMode.HALF_UP),
+                (int) qty));
     }
 
     public BigDecimal getAvailableMargin() {

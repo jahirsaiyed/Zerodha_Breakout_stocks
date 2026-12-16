@@ -116,8 +116,8 @@ public class ZerodhaBrokerAdapter implements BrokerAdapter {
     }
 
     @Override
-    public Optional<BigDecimal> getTodaysSellAvgPrice(String symbol) {
-        return apiClient.getTodaysSellAvgPrice(symbol);
+    public Optional<SellFill> getTodaysExternalSells(String symbol) {
+        return apiClient.getTodaysExternalSells(symbol);
     }
 
     @Override

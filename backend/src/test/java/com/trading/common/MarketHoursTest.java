@@ -16,13 +16,15 @@ class MarketHoursTest {
     private static final ZoneId IST = ZoneId.of("Asia/Kolkata");
 
     @ParameterizedTest(name = "{0} → {1}")
-    @DisplayName("isOpen is true Mon–Fri 09:15:00–15:30:00 IST inclusive, false otherwise")
+    @DisplayName("isOpen is true Mon–Fri from 09:15:00 IST through the 15:30 minute, false otherwise")
     @CsvSource({
             "2026-12-16T09:14:59, false",   // Wednesday, one second before open
             "2026-12-16T09:15:00, true",    // open
             "2026-12-16T12:00:00, true",
-            "2026-12-16T15:30:00, true",    // close (inclusive)
-            "2026-12-16T15:30:01, false",
+            "2026-12-16T15:30:00, true",    // close
+            "2026-12-16T15:30:00.050, true", // late-firing 15:30 cron tick
+            "2026-12-16T15:30:59, true",
+            "2026-12-16T15:31:00, false",
             "2026-12-19T10:00:00, false",   // Saturday
             "2026-12-20T10:00:00, false",   // Sunday
             "2026-12-18T15:00:00, true",    // Friday

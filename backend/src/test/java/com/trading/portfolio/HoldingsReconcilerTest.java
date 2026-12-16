@@ -4,6 +4,7 @@ import com.trading.broker.BrokerAdapter;
 import com.trading.broker.BrokerAdapterFactory;
 import com.trading.broker.BrokerNetworkException;
 import com.trading.broker.Holding;
+import com.trading.broker.SellFill;
 import com.trading.common.MarketHours;
 import com.trading.notifications.NotificationService;
 import com.trading.portfolio.HoldingsReconciler.Mode;
@@ -60,7 +61,7 @@ class HoldingsReconcilerTest {
         when(db.getConnectedUsers()).thenReturn(List.of(config));
         when(brokerAdapterFactory.forUser(config)).thenReturn(broker);
         when(broker.getCncDayNetQuantities()).thenReturn(Map.of());
-        when(broker.getTodaysSellAvgPrice(anyString())).thenReturn(Optional.empty());
+        when(broker.getTodaysExternalSells(anyString())).thenReturn(Optional.empty());
     }
 
     private HoldingsReconciler reconciler(Mode mode) {
@@ -82,6 +83,13 @@ class HoldingsReconcilerTest {
 
     private void active(Position... positions) {
         when(db.getPositionsByStatus(1L, PositionStatus.ACTIVE)).thenReturn(List.of(positions));
+        for (Position p : positions) {
+            when(db.getPositionById(p.getId())).thenReturn(Optional.of(p));
+        }
+    }
+
+    private void sells(String symbol, String avg, int qty) {
+        when(broker.getTodaysExternalSells(symbol)).thenReturn(Optional.of(new SellFill(new BigDecimal(avg), qty)));
     }
 
     private void holdings(Holding... holdings) {
@@ -158,7 +166,7 @@ class HoldingsReconcilerTest {
         active(suspected(position(10, "INFY", 12, "1500"), 0));
         holdings(holding("INFY", 12, "1600"));
         when(broker.getCncDayNetQuantities()).thenReturn(Map.of("INFY", -12));
-        when(broker.getTodaysSellAvgPrice("INFY")).thenReturn(Optional.of(new BigDecimal("1612.40")));
+        sells("INFY", "1612.40", 12);
 
         reconciler(Mode.APPLY).reconcileAll(false);
 
@@ -190,7 +198,7 @@ class HoldingsReconcilerTest {
         active(suspected(position(10, "INFY", 12, "1500"), 7));
         holdings(holding("INFY", 12, "1600"));
         when(broker.getCncDayNetQuantities()).thenReturn(Map.of("INFY", -5));
-        when(broker.getTodaysSellAvgPrice("INFY")).thenReturn(Optional.of(new BigDecimal("1610")));
+        sells("INFY", "1610", 5);
 
         reconciler(Mode.APPLY).reconcileAll(false);
 
@@ -204,11 +212,11 @@ class HoldingsReconcilerTest {
     // ── exit price fallbacks ──────────────────────────────────────────────────
 
     @Test
-    @DisplayName("no sell today: closes at the LTP and flags the exit price as estimated")
-    void noSellToday_usesLtpAndFlags() {
+    @DisplayName("held but no external sell today: closes at the LTP and flags the price as estimated")
+    void noExternalSell_usesLtpAndFlags() {
         active(suspected(position(10, "INFY", 12, "1500"), 0));
-        holdings(holding("TCS", 5, "3000"));
-        when(broker.getQuotes(List.of("INFY"))).thenReturn(Map.of("INFY", new BigDecimal("1590")));
+        holdings(holding("INFY", 12, "1590"));
+        when(broker.getCncDayNetQuantities()).thenReturn(Map.of("INFY", -12));
 
         reconciler(Mode.APPLY).reconcileAll(false);
 
@@ -220,10 +228,25 @@ class HoldingsReconcilerTest {
     }
 
     @Test
+    @DisplayName("today's sells don't match the sold quantity (blended): LTP used, price flagged estimated")
+    void sellQuantityMismatch_usesLtp() {
+        active(suspected(position(10, "INFY", 12, "1500"), 0));
+        holdings(holding("INFY", 12, "1590"));
+        when(broker.getCncDayNetQuantities()).thenReturn(Map.of("INFY", -12));
+        sells("INFY", "1700", 18);
+
+        reconciler(Mode.APPLY).reconcileAll(false);
+
+        verify(engine).recordManualExit(10L, new BigDecimal("1590"));
+        verify(db).markExitPriceEstimated(10L);
+    }
+
+    @Test
     @DisplayName("no price at all: position untouched, user asked to record it (once)")
     void noPrice_noChange_notifiesOnce() {
         active(suspected(position(10, "INFY", 12, "1500"), 0));
-        holdings(holding("TCS", 5, "3000"));
+        holdings(holding("INFY", 12, "0"));
+        when(broker.getCncDayNetQuantities()).thenReturn(Map.of("INFY", -12));
         when(broker.getQuotes(anyList())).thenThrow(new BrokerNetworkException("no quote"));
 
         HoldingsReconciler r = reconciler(Mode.APPLY);
@@ -234,6 +257,81 @@ class HoldingsReconcilerTest {
         verify(notifications, times(1)).notifyUser(eq(1L), contains("no price"));
     }
 
+    // ── evidence & concurrency (review findings) ──────────────────────────────
+
+    @Test
+    @DisplayName("symbol absent from Kite's data and no sell today: never closed, user told once")
+    void absentSymbol_noSell_neverCloses() {
+        active(suspected(position(10, "INFY", 12, "1500"), 0));
+        holdings(holding("TCS", 5, "3000"));
+
+        HoldingsReconciler r = reconciler(Mode.APPLY);
+        r.reconcileAll(false);
+        r.reconcileAll(false);
+
+        verify(engine, never()).recordManualExit(anyLong(), any());
+        verify(notifications, times(1)).notifyUser(eq(1L), contains("isn't in your Kite holdings"));
+    }
+
+    @Test
+    @DisplayName("symbol absent but Kite shows today's sell of exactly that quantity: closed at that price")
+    void absentSymbol_withSell_closes() {
+        active(suspected(position(10, "INFY", 12, "1500"), 0));
+        holdings(holding("TCS", 5, "3000"));
+        sells("INFY", "1620", 12);
+
+        reconciler(Mode.APPLY).reconcileAll(false);
+
+        verify(engine).recordManualExit(10L, new BigDecimal("1620"));
+        verify(db, never()).markExitPriceEstimated(anyLong());
+    }
+
+    @Test
+    @DisplayName("position quantity changed during the run (user recorded it): no action")
+    void positionChangedDuringRun_noAction() {
+        Position listed = suspected(position(10, "INFY", 10, "1500"), 7);
+        active(listed);
+        Position fresh = position(10, "INFY", 7, "1500");
+        when(db.getPositionById(10L)).thenReturn(Optional.of(fresh));
+        holdings(holding("INFY", 10, "1600"));
+        when(broker.getCncDayNetQuantities()).thenReturn(Map.of("INFY", -3));
+        sells("INFY", "1610", 3);
+
+        reconciler(Mode.APPLY).reconcileAll(false);
+
+        verify(engine, never()).recordRemoveQuantity(anyLong(), anyInt(), any());
+    }
+
+    @Test
+    @DisplayName("an error on one position doesn't stop the others")
+    void errorOnOnePosition_othersStillProcessed() {
+        active(suspected(position(10, "INFY", 12, "1500"), 0), suspected(position(11, "TCS", 5, "3000"), 0));
+        holdings(holding("INFY", 12, "1600"), holding("TCS", 5, "3100"));
+        when(broker.getCncDayNetQuantities()).thenReturn(Map.of("INFY", -12, "TCS", -5));
+        sells("INFY", "1600", 12);
+        sells("TCS", "3100", 5);
+        when(engine.recordManualExit(eq(10L), any())).thenThrow(new IllegalStateException("modified concurrently"));
+
+        reconciler(Mode.APPLY).reconcileAll(false);
+
+        verify(engine).recordManualExit(11L, new BigDecimal("3100"));
+    }
+
+    @Test
+    @DisplayName("GTT check throwing a broker error: position treated as unknown and skipped")
+    void gttCheckThrows_skipped() {
+        Position p = suspected(position(10, "INFY", 12, "1500"), 0);
+        p.setGttOrderId("G1");
+        active(p);
+        when(engine.reconcileGtt(p, broker)).thenThrow(new com.trading.broker.BrokerOrderException("GTT not found"));
+        holdings(holding("TCS", 5, "3000"));
+        sells("INFY", "1600", 12);
+
+        reconciler(Mode.APPLY).reconcileAll(false);
+
+        verify(engine, never()).recordManualExit(anyLong(), any());
+    }
+
     // ── REPORT mode ───────────────────────────────────────────────────────────
 
     @Test
@@ -242,7 +340,7 @@ class HoldingsReconcilerTest {
         active(suspected(position(10, "INFY", 12, "1500"), 0));
         holdings(holding("INFY", 12, "1600"));
         when(broker.getCncDayNetQuantities()).thenReturn(Map.of("INFY", -12));
-        when(broker.getTodaysSellAvgPrice("INFY")).thenReturn(Optional.of(new BigDecimal("1612.40")));
+        sells("INFY", "1612.40", 12);
 
         HoldingsReconciler r = reconciler(Mode.REPORT);
         r.reconcileAll(false);
@@ -295,7 +393,7 @@ class HoldingsReconcilerTest {
         active(p);
         when(engine.reconcileGtt(p, broker)).thenReturn(GttCheck.NOT_TRIGGERED);
         holdings(holding("TCS", 5, "3000"));
-        when(broker.getTodaysSellAvgPrice("INFY")).thenReturn(Optional.of(new BigDecimal("1600")));
+        sells("INFY", "1600", 12);
 
         reconciler(Mode.APPLY).reconcileAll(false);
 

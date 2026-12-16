@@ -192,10 +192,11 @@ class ZerodhaBrokerAdapterTest {
     }
 
     @Test
-    @DisplayName("getTodaysSellAvgPrice delegates to apiClient")
-    void getTodaysSellAvgPrice_delegates() {
-        when(apiClient.getTodaysSellAvgPrice("INFY")).thenReturn(java.util.Optional.of(new BigDecimal("106")));
-        assertThat(adapter.getTodaysSellAvgPrice("INFY")).contains(new BigDecimal("106"));
+    @DisplayName("getTodaysExternalSells delegates to apiClient")
+    void getTodaysExternalSells_delegates() {
+        SellFill fill = new SellFill(new BigDecimal("106"), 10);
+        when(apiClient.getTodaysExternalSells("INFY")).thenReturn(java.util.Optional.of(fill));
+        assertThat(adapter.getTodaysExternalSells("INFY")).contains(fill);
     }
 
     // ── getAvailableMargin ────────────────────────────────────────────────────

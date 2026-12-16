@@ -45,8 +45,8 @@ class ZerodhaApiClientParsingTest {
     }
 
     @Test
-    @DisplayName("today's sell average: quantity-weighted over filled CNC SELL orders of the symbol")
-    void parseTodaysSellAvg_weighted() throws Exception {
+    @DisplayName("today's external sells: quantity-weighted over filled, untagged CNC SELL orders of the symbol")
+    void parseTodaysExternalSells_weighted() throws Exception {
         JsonNode orders = json("""
             [
               {'tradingsymbol':'INFY','transaction_type':'SELL','product':'CNC','status':'COMPLETE','filled_quantity':4,'average_price':100},
@@ -54,23 +54,27 @@ class ZerodhaApiClientParsingTest {
               {'tradingsymbol':'INFY','transaction_type':'SELL','product':'CNC','status':'REJECTED','filled_quantity':0,'average_price':0},
               {'tradingsymbol':'INFY','transaction_type':'BUY','product':'CNC','status':'COMPLETE','filled_quantity':9,'average_price':90},
               {'tradingsymbol':'INFY','transaction_type':'SELL','product':'MIS','status':'COMPLETE','filled_quantity':9,'average_price':80},
-              {'tradingsymbol':'TCS','transaction_type':'SELL','product':'CNC','status':'COMPLETE','filled_quantity':1,'average_price':3000}
+              {'tradingsymbol':'TCS','transaction_type':'SELL','product':'CNC','status':'COMPLETE','filled_quantity':1,'average_price':3000},
+              {'tradingsymbol':'INFY','transaction_type':'SELL','product':'CNC','status':'COMPLETE','filled_quantity':5,'average_price':120,'tag':'pos_7_sl'}
             ]
             """);
 
-        Optional<BigDecimal> avg = ZerodhaApiClient.parseTodaysSellAvg(orders, "INFY");
+        Optional<SellFill> fill = ZerodhaApiClient.parseTodaysExternalSells(orders, "INFY");
 
-        // (4×100 + 6×110) / 10 = 106
-        assertThat(avg).hasValueSatisfying(v -> assertThat(v).isEqualByComparingTo("106.00"));
+        // (4×100 + 6×110) / 10 = 106; the app's own pos_-tagged sell is excluded
+        assertThat(fill).hasValueSatisfying(f -> {
+            assertThat(f.avgPrice()).isEqualByComparingTo("106.00");
+            assertThat(f.quantity()).isEqualTo(10);
+        });
     }
 
     @Test
     @DisplayName("today's sell average: empty when the symbol had no filled sells today")
-    void parseTodaysSellAvg_none() throws Exception {
+    void parseTodaysExternalSells_none() throws Exception {
         JsonNode orders = json("""
             [{'tradingsymbol':'INFY','transaction_type':'BUY','product':'CNC','status':'COMPLETE','filled_quantity':3,'average_price':100}]
             """);
-        assertThat(ZerodhaApiClient.parseTodaysSellAvg(orders, "INFY")).isEmpty();
-        assertThat(ZerodhaApiClient.parseTodaysSellAvg(json("[]"), "INFY")).isEmpty();
+        assertThat(ZerodhaApiClient.parseTodaysExternalSells(orders, "INFY")).isEmpty();
+        assertThat(ZerodhaApiClient.parseTodaysExternalSells(json("[]"), "INFY")).isEmpty();
     }
 }

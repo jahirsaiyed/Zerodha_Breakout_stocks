@@ -85,8 +85,11 @@ public interface BrokerAdapter {
      */
     Map<String, Integer> getCncDayNetQuantities();
 
-    /** Quantity-weighted average price of today's filled delivery sells of {@code symbol}; empty if none today. */
-    java.util.Optional<BigDecimal> getTodaysSellAvgPrice(String symbol);
+    /**
+     * Today's filled delivery sells of {@code symbol} not placed by this app (untagged): average price
+     * and total quantity. Empty if there were none today.
+     */
+    java.util.Optional<SellFill> getTodaysExternalSells(String symbol);
 
     BigDecimal getAvailableMargin();
 
