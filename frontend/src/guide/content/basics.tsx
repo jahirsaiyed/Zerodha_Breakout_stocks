@@ -191,8 +191,9 @@ export function DailyLogin() {
           {([
             ['~6:00 AM', "Zerodha ends yesterday's session.", false],
             ['6:15 AM', 'Breakout clears every stored Zerodha session. Everyone shows Not connected.', false],
-            ['8:00 AM', 'If you aren\'t connected, your Telegram bot sends: “Good morning! Please re-connect your Zerodha account…”', false],
-            ['Before 9:15 AM', 'You: open Breakout → Settings → Connections → Connect, and log in on Zerodha\'s page.', true],
+            ['8:00 AM', 'If you aren\'t connected, your Telegram bot sends a reminder with a one-tap link (again at 9:00 and 9:10 if needed).', false],
+            ['Before 9:15 AM', 'You: tap the link, copy the TOTP code it shows, press Open Kite login and log in. (Or Settings → Connections → Connect.)', true],
+            ['9:05 AM', 'Telegram lists the signals autopilot will try at the open.', false],
             ['9:15 AM', 'First trading run. Only connected users get new entry orders.', false],
             ['9:02 AM – 3:02 PM', 'Hourly stop-loss checks, a couple of minutes after each hour.', false],
             ['3:32 PM', 'Daily stop-loss check (and weekly on Fridays).', false],
@@ -214,7 +215,14 @@ export function DailyLogin() {
           <><B>Stop losses aren't executed.</B> If a stock closes below its stop, Breakout can't sell it until you
             connect. Log in as soon as you can, or sell it yourself in Kite and use <Ui>Close</Ui> → record only.</>,
           <>Live P&amp;L and available margin show a dash (—) until you connect.</>,
+          <>When you do connect during market hours, Breakout checks your signals within seconds — you don't wait
+            for the next 15-minute run.</>,
         ]} />
+        <Callout title="About the one-tap link">
+          The link works once, for 30 minutes, and only in the browser that opened it. It shows whose account it is
+          for (as a masked name). Don't forward it. Each Breakout account can only connect the Zerodha account it
+          first connected; to switch, press <Ui>Disconnect</Ui> in Settings first.
+        </Callout>
         <Callout title="Make it a habit" tone="warn">
           Add Breakout to your phone's home screen, connect Telegram so you get the 8:00 AM reminder, and log in
           with your morning coffee. It takes about 30 seconds.
