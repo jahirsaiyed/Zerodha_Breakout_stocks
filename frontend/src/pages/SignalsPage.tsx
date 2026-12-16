@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { ChangeEvent, FormEvent } from 'react'
+import { useAuth } from '../contexts/AuthContext'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import api from '../lib/api'
 import type { Position, Signal, SignalQuote, SignalSource, StopLossBasis } from '../lib/types'
@@ -57,6 +58,8 @@ const thCls = 'whitespace-nowrap px-3 py-2.5'
 
 export function SignalsPage() {
   const qc = useQueryClient()
+  // Signals are shared and auto-traded for everyone: only admins add, edit, cancel or sync them.
+  const isAdmin = useAuth().user?.role === 'ADMIN'
   const [showForm, setShowForm] = useState(false)
   const [form, setForm] = useState(EMPTY)
   const [formError, setFormError] = useState('')
@@ -266,7 +269,7 @@ export function SignalsPage() {
             Breakout signals from the Google Sheet, Instagram and manual entry. Click a row for details.
           </p>
         </div>
-        <div className="flex gap-2">
+        {isAdmin && <div className="flex gap-2">
           <button onClick={() => syncNow.mutate()} disabled={syncNow.isPending}
                   className="rounded-lg border border-gray-200 bg-surface px-3.5 py-2 text-sm font-medium text-gray-700
                              shadow-sm transition-colors hover:border-gray-300 hover:bg-gray-50 disabled:opacity-60">
@@ -277,12 +280,12 @@ export function SignalsPage() {
                              transition-colors hover:bg-accent-fill-hover active:translate-y-px">
             {showForm ? 'Cancel' : '+ Add Signal'}
           </button>
-        </div>
+        </div>}
       </header>
 
       {notice && <NoticeBanner notice={notice} onDismiss={() => setNotice(null)} />}
 
-      {showForm && (
+      {isAdmin && showForm && (
         <section aria-label="New signal" className="mt-4 rounded-xl border border-accent-100 bg-accent-50/40 p-5">
           <h2 className="mb-4 text-sm font-semibold text-gray-900">New Signal</h2>
           <form onSubmit={handleSubmit} className="grid grid-cols-2 gap-4 lg:grid-cols-6">
@@ -359,7 +362,7 @@ export function SignalsPage() {
       </section>
 
       {!isPhone && bulkRows.length > 0 && (
-        <BulkActionBar selected={bulkRows} isPending={bulk.isPending}
+        <BulkActionBar selected={bulkRows} isPending={bulk.isPending} canManage={isAdmin}
                        onRun={(action, ids) => bulk.mutate({ action, ids })}
                        onClear={() => setSelected(new Set())} />
       )}
@@ -442,6 +445,12 @@ export function SignalsPage() {
                   </td>
                   <td className="px-3 py-2.5">
                     <span className="font-semibold text-gray-900">{sig.symbol}</span>
+                    {sig.personal && (
+                      <span title="Your own recorded Kite trade — only you see it and it is never auto-traded"
+                            className="ml-1.5 rounded bg-gray-100 px-1.5 py-0.5 text-[10px] font-medium text-gray-600">
+                        Personal
+                      </span>
+                    )}
                     {active && !hasPosition && !isClosed && skippedSignalIds.has(sig.id) && (
                       <span title="Autopilot won't trade this signal for you"
                             className="ml-1.5 rounded bg-amber-50 px-1.5 py-0.5 text-[10px] font-medium text-amber-700">
@@ -478,14 +487,18 @@ export function SignalsPage() {
                             Ordered
                           </span>
                         )}
-                        <button onClick={() => startEdit(sig)}
-                                className="rounded-md border border-gray-200 px-2.5 py-1 text-xs text-gray-500 hover:border-accent-200 hover:bg-accent-50 hover:text-accent-600">
-                          Edit
-                        </button>
-                        <button onClick={() => cancelSignal.mutate(sig.id)}
-                                className="rounded-md border border-gray-200 px-2.5 py-1 text-xs text-gray-500 hover:border-red-200 hover:bg-red-50 hover:text-red-600">
-                          Cancel
-                        </button>
+                        {isAdmin && !sig.personal && (
+                          <>
+                            <button onClick={() => startEdit(sig)}
+                                    className="rounded-md border border-gray-200 px-2.5 py-1 text-xs text-gray-500 hover:border-accent-200 hover:bg-accent-50 hover:text-accent-600">
+                              Edit
+                            </button>
+                            <button onClick={() => cancelSignal.mutate(sig.id)}
+                                    className="rounded-md border border-gray-200 px-2.5 py-1 text-xs text-gray-500 hover:border-red-200 hover:bg-red-50 hover:text-red-600">
+                              Cancel
+                            </button>
+                          </>
+                        )}
                       </div>
                     )}
                   </td>
@@ -511,6 +524,7 @@ export function SignalsPage() {
           hasPosition={occupiedSignalIds.has(openSignal.id)}
           isClosed={!occupiedSignalIds.has(openSignal.id) && closedSignalIds.has(openSignal.id)}
           isSkipped={skippedSignalIds.has(openSignal.id)}
+          canManage={isAdmin && !openSignal.personal}
           onToggleSkip={() => toggleSkip.mutate({ id: openSignal.id, skip: !skippedSignalIds.has(openSignal.id) })}
           onClose={() => setOpenId(null)}
           onTrade={() => { setOpenId(null); setTradeSignal(openSignal) }}

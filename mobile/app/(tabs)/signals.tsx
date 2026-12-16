@@ -4,6 +4,7 @@ import { router } from 'expo-router';
 import { useSignals } from '../../hooks/queries/useSignals';
 import { useSyncSignals } from '../../hooks/mutations/useSyncSignals';
 import type { Signal } from '../../lib/types';
+import { useAuthStore } from '../../store/authStore';
 
 const STATUS_FILTERS = ['ALL', 'PENDING', 'ACTIVE', 'CLOSED', 'CANCELLED'] as const;
 
@@ -40,6 +41,8 @@ export default function SignalsScreen() {
   const status = activeFilter === 'ALL' ? undefined : activeFilter;
   const signals = useSignals(status);
   const sync = useSyncSignals();
+  // Syncing changes shared signals: admins only (the API refuses everyone else).
+  const isAdmin = useAuthStore((s) => s.user?.role === 'ADMIN');
 
   const handleSync = async () => {
     try {
@@ -66,13 +69,15 @@ export default function SignalsScreen() {
             <Text className="text-white text-xs">{f}</Text>
           </TouchableOpacity>
         ))}
-        <TouchableOpacity
-          className="px-3 py-1 rounded-full bg-gray-700 ml-auto"
-          onPress={handleSync}
-          disabled={sync.isPending}
-        >
-          <Text className="text-white text-xs">{sync.isPending ? 'Syncing…' : 'Sync'}</Text>
-        </TouchableOpacity>
+        {isAdmin && (
+          <TouchableOpacity
+            className="px-3 py-1 rounded-full bg-gray-700 ml-auto"
+            onPress={handleSync}
+            disabled={sync.isPending}
+          >
+            <Text className="text-white text-xs">{sync.isPending ? 'Syncing…' : 'Sync'}</Text>
+          </TouchableOpacity>
+        )}
       </View>
 
       <FlatList

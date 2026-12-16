@@ -209,7 +209,7 @@ public class TelegramBotService {
         Long userId = config.getUser().getId();
         String reply = switch (command) {
             case "/portfolio" -> buildPortfolioReply(userId);
-            case "/signals"   -> buildSignalsReply();
+            case "/signals"   -> buildSignalsReply(userId);
             case "/summary"   -> buildSummaryReply(userId);
             case "/status"    -> buildStatusReply();
             case "/skip"      -> autopilotCommands.skip(userId, arg);
@@ -263,8 +263,10 @@ public class TelegramBotService {
         return sb.toString().trim();
     }
 
-    private String buildSignalsReply() {
-        List<Signal> signals = signalRepository.findByStatus(SignalStatus.ACTIVE);
+    private String buildSignalsReply(Long userId) {
+        List<Signal> signals = signalRepository.findByStatus(SignalStatus.ACTIVE).stream()
+                .filter(s -> s.isVisibleTo(userId))
+                .toList();
         if (signals.isEmpty()) return "No active signals.";
 
         StringBuilder sb = new StringBuilder("Active signals (").append(signals.size()).append("):\n");

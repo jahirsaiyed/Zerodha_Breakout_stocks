@@ -23,6 +23,8 @@ export interface Signal {
   notes: string | null
   addedAt: string
   updatedAt: string
+  /** A user's own recorded Kite trade: visible only to them, never auto-traded. */
+  personal?: boolean
 }
 
 export interface Position {

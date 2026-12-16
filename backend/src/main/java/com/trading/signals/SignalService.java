@@ -30,17 +30,31 @@ public class SignalService {
     private final InstrumentCacheService instrumentCacheService;
     private final ApplicationEventPublisher events;
 
+    /** Active signals the user may see: shared ones plus their own personal ones. */
     @Transactional(readOnly = true)
-    public List<Signal> findActiveSignals() {
-        return signalRepository.findByStatus(SignalStatus.ACTIVE);
+    public List<Signal> findActiveSignals(Long userId) {
+        return signalRepository.findByStatus(SignalStatus.ACTIVE).stream()
+                .filter(s -> s.isVisibleTo(userId))
+                .toList();
     }
 
     @Transactional(readOnly = true)
-    public List<SignalResponse> list(SignalStatus status) {
+    public List<SignalResponse> list(SignalStatus status, Long userId) {
         List<Signal> signals = (status == null)
                 ? signalRepository.findAll()
                 : signalRepository.findByStatus(status);
-        return signals.stream().map(SignalResponse::from).toList();
+        return signals.stream().filter(s -> s.isVisibleTo(userId)).map(SignalResponse::from).toList();
+    }
+
+    /**
+     * Creates a personal signal for a Kite trade the user is recording that had no signal: only they
+     * see it and it is never auto-traded, so no {@link SignalCreatedEvent}.
+     */
+    @Transactional
+    public SignalResponse createPersonal(CreateSignalRequest req, Long ownerUserId) {
+        Signal signal = buildValidated(req, SignalSource.MANUAL, null);
+        signal.setOwnerUserId(ownerUserId);
+        return SignalResponse.from(signalRepository.save(signal));
     }
 
     @Transactional
@@ -54,13 +68,19 @@ public class SignalService {
      */
     @Transactional
     public SignalResponse createFromSource(CreateSignalRequest req, SignalSource source, String sourceRef) {
+        Signal saved = signalRepository.save(buildValidated(req, source, sourceRef));
+        events.publishEvent(new SignalCreatedEvent(saved.getId(), saved.getSymbol(), Reason.ADDED));
+        return SignalResponse.from(saved);
+    }
+
+    private Signal buildValidated(CreateSignalRequest req, SignalSource source, String sourceRef) {
         String symbol = req.symbol().toUpperCase().trim();
         if (!instrumentCacheService.isValidNseSymbol(symbol)) {
             throw new IllegalArgumentException("'" + symbol + "' is not a valid NSE equity symbol.");
         }
         validatePrices(req.entryPrice(), req.stopLoss(), req.target());
         BigDecimal rrr = computeRiskReward(req.entryPrice(), req.stopLoss(), req.target());
-        Signal signal = Signal.builder()
+        return Signal.builder()
                 .symbol(symbol)
                 .entryPrice(req.entryPrice())
                 .stopLoss(req.stopLoss())
@@ -72,9 +92,6 @@ public class SignalService {
                 .closingBasis(req.closingBasis())
                 .notes(req.notes())
                 .build();
-        Signal saved = signalRepository.save(signal);
-        events.publishEvent(new SignalCreatedEvent(saved.getId(), saved.getSymbol(), Reason.ADDED));
-        return SignalResponse.from(saved);
     }
 
     @Transactional

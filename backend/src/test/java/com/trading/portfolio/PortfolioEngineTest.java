@@ -1501,6 +1501,19 @@ class PortfolioEngineTest {
     }
 
     @Test
+    @DisplayName("placeOrder refuses another user's personal signal as if it didn't exist")
+    void placeOrder_otherUsersPersonalSignal_notFound() {
+        Signal signal = buildSignal(1L, "RELIANCE", 2400, 2300, 2600);
+        signal.setOwnerUserId(99L);
+        when(db.getSignalById(1L)).thenReturn(Optional.of(signal));
+
+        assertThatThrownBy(() -> engine.placeOrderForSignal(userConfig, 1L))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("Signal not found");
+        verify(broker, never()).placeLimitOrder(anyString(), anyInt(), any(), anyString());
+    }
+
+    @Test
     @DisplayName("placeOrder throws when user already has position for this signal")
     void placeOrder_duplicatePosition_throws() {
         Signal signal = buildSignal(1L, "RELIANCE", 2400, 2300, 2600);
@@ -1735,7 +1748,7 @@ class PortfolioEngineTest {
                 StopLossBasis.DAILY, "manual trade");
         SignalResponse created = SignalResponse.from(signal);
 
-        when(signalService.create(req)).thenReturn(created);
+        when(signalService.createPersonal(req, 1L)).thenReturn(created);
         when(db.getSignalById(2L)).thenReturn(Optional.of(signal));
         when(db.hasActivePosition(1L, 2L)).thenReturn(false);
         when(db.getOccupiedSymbols(1L)).thenReturn(Set.of());
@@ -1748,7 +1761,7 @@ class PortfolioEngineTest {
         Long positionId = engine.recordManualOrderForNewSignal(userConfig, req, 2, BigDecimal.valueOf(3800));
 
         assertThat(positionId).isEqualTo(21L);
-        verify(signalService).create(req);
+        verify(signalService).createPersonal(req, 1L);
         verify(signalService, never()).cancel(anyLong());
         verify(db).activatePosition(21L, 2, BigDecimal.valueOf(3800), "GTT999", 1);
     }
@@ -1762,7 +1775,7 @@ class PortfolioEngineTest {
                 StopLossBasis.DAILY, null);
         SignalResponse created = SignalResponse.from(signal);
 
-        when(signalService.create(req)).thenReturn(created);
+        when(signalService.createPersonal(req, 1L)).thenReturn(created);
         when(db.getSignalById(2L)).thenReturn(Optional.of(signal));
         when(db.hasActivePosition(1L, 2L)).thenReturn(true); // forces recordManualOrder to throw
 

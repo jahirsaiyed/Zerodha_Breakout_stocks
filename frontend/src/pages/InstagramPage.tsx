@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState } from 'react'
 import type { ChangeEvent } from 'react'
+import { useAuth } from '../contexts/AuthContext'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import api from '../lib/api'
 import type { AddToSignalsResult, InstagramImportResult, InstagramQuote, InstagramTrade } from '../lib/types'
@@ -39,6 +40,8 @@ function SignalCell({ t }: { t: InstagramTrade }) {
 
 export function InstagramPage() {
   const qc = useQueryClient()
+  // Importing and adding to signals change shared signals: admins only.
+  const isAdmin = useAuth().user?.role === 'ADMIN'
   const fileInput = useRef<HTMLInputElement>(null)
   const [query, setQuery] = useState('')
   const [tf, setTf] = useState('')
@@ -138,7 +141,7 @@ export function InstagramPage() {
             then add the setups you want to Signals.
           </p>
         </div>
-        <div className="flex gap-2">
+        {isAdmin && <div className="flex gap-2">
           <input ref={fileInput} type="file" accept="application/json,.json" className="hidden"
                  onChange={onFile} data-testid="import-file" />
           <button onClick={() => fileInput.current?.click()} disabled={importFile.isPending}
@@ -153,7 +156,7 @@ export function InstagramPage() {
                              disabled:cursor-not-allowed disabled:bg-accent-300">
             {addToSignals.isPending ? 'Adding…' : selectedIds.length ? `Add ${selectedIds.length} to signals` : 'Add to signals'}
           </button>
-        </div>
+        </div>}
       </header>
 
       {notice && <NoticeBanner notice={notice} onDismiss={() => setNotice(null)} />}

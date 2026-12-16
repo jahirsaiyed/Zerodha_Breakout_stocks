@@ -81,6 +81,16 @@ class PortfolioDbServiceTest {
     }
 
     @Test
+    @DisplayName("getCandidateSignals never includes personal signals (not even the owner's)")
+    void getCandidateSignals_excludesPersonal() {
+        Signal personal = Signal.builder().id(3L).symbol("WIPRO").source(SignalSource.MANUAL).ownerUserId(1L).build();
+        when(signalRepository.findByStatus(SignalStatus.ACTIVE)).thenReturn(List.of(sheetAndInstagramSignals().get(0), personal));
+        when(positionRepository.existsByUserIdAndSignalIdAndStatusIn(anyLong(), anyLong(), any())).thenReturn(false);
+
+        assertThat(db.getCandidateSignals(1L, Set.of(), true)).extracting(Signal::getSymbol).containsExactly("TCS");
+    }
+
+    @Test
     @DisplayName("getCandidateSignals leaves out signals the user skipped")
     void getCandidateSignals_excludesSkipped() {
         when(signalRepository.findByStatus(SignalStatus.ACTIVE)).thenReturn(sheetAndInstagramSignals());

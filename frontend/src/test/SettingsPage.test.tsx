@@ -3,7 +3,7 @@ import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Routes, Route } from 'react-router-dom'
 import { SettingsPage } from '../pages/SettingsPage'
-import { renderWithAuth, REGULAR_USER } from './helpers'
+import { renderWithAuth, REGULAR_USER, ADMIN_USER } from './helpers'
 import api from '../lib/api'
 import type { UserConfig } from '../lib/types'
 
@@ -46,7 +46,7 @@ beforeEach(() => {
 
 describe('SettingsPage — Instagram auto-add', () => {
   it('is off by default and switching it on saves autoAddInstagramSignals', async () => {
-    renderWithAuth(<Routes><Route path="/" element={<SettingsPage />} /></Routes>, { user: REGULAR_USER })
+    renderWithAuth(<Routes><Route path="/" element={<SettingsPage />} /></Routes>, { user: ADMIN_USER })
 
     await userEvent.click(await screen.findByRole('button', { name: 'Trading' }))
     const toggle = await screen.findByRole('switch', { name: 'Auto-add Instagram setups to signals' })
@@ -56,5 +56,13 @@ describe('SettingsPage — Instagram auto-add', () => {
 
     await waitFor(() =>
       expect(api.put).toHaveBeenCalledWith('/users/me/config', { autoAddInstagramSignals: true }))
+  })
+
+  it('is not shown to regular users (it adds shared signals)', async () => {
+    renderWithAuth(<Routes><Route path="/" element={<SettingsPage />} /></Routes>, { user: REGULAR_USER })
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Trading' }))
+    await screen.findByRole('switch', { name: 'Auto-trade Instagram signals' })
+    expect(screen.queryByRole('switch', { name: 'Auto-add Instagram setups to signals' })).not.toBeInTheDocument()
   })
 })

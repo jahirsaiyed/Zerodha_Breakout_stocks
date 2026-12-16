@@ -187,7 +187,7 @@ class SignalServiceTest {
                 .source(SignalSource.MANUAL).status(SignalStatus.ACTIVE).build();
         when(signalRepository.findAll()).thenReturn(List.of(s));
 
-        List<SignalResponse> result = signalService.list(null);
+        List<SignalResponse> result = signalService.list(null, 1L);
 
         assertThat(result).hasSize(1);
         verify(signalRepository).findAll();
@@ -199,9 +199,41 @@ class SignalServiceTest {
     void list_withStatus_filtersByStatus() {
         when(signalRepository.findByStatus(SignalStatus.ACTIVE)).thenReturn(List.of());
 
-        signalService.list(SignalStatus.ACTIVE);
+        signalService.list(SignalStatus.ACTIVE, 1L);
 
         verify(signalRepository).findByStatus(SignalStatus.ACTIVE);
         verify(signalRepository, never()).findAll();
+    }
+
+    // --- personal signals ---
+
+    @Test
+    @DisplayName("list shows shared signals and the caller's own personal ones, not other users' personal ones")
+    void list_hidesOtherUsersPersonalSignals() {
+        Signal shared = Signal.builder().id(1L).symbol("TCS").riskRewardRatio(BigDecimal.ONE)
+                .source(SignalSource.GOOGLE_SHEET).status(SignalStatus.ACTIVE).build();
+        Signal mine = Signal.builder().id(2L).symbol("INFY").riskRewardRatio(BigDecimal.ONE)
+                .source(SignalSource.MANUAL).status(SignalStatus.ACTIVE).ownerUserId(1L).build();
+        Signal theirs = Signal.builder().id(3L).symbol("WIPRO").riskRewardRatio(BigDecimal.ONE)
+                .source(SignalSource.MANUAL).status(SignalStatus.ACTIVE).ownerUserId(2L).build();
+        when(signalRepository.findByStatus(SignalStatus.ACTIVE)).thenReturn(List.of(shared, mine, theirs));
+
+        assertThat(signalService.list(SignalStatus.ACTIVE, 1L)).extracting(SignalResponse::symbol)
+                .containsExactly("TCS", "INFY");
+        assertThat(signalService.findActiveSignals(1L)).extracting(Signal::getSymbol).containsExactly("TCS", "INFY");
+    }
+
+    @Test
+    @DisplayName("createPersonal stores the owner and publishes no auto-trade event")
+    void createPersonal_ownedNoEvent() {
+        when(signalRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        CreateSignalRequest req = new CreateSignalRequest(
+                "infy", new BigDecimal("100"), new BigDecimal("90"), new BigDecimal("120"), StopLossBasis.DAILY, null);
+
+        SignalResponse result = signalService.createPersonal(req, 7L);
+
+        assertThat(result.personal()).isTrue();
+        verify(signalRepository).save(argThat(s -> Long.valueOf(7L).equals(s.getOwnerUserId())));
+        verify(events, never()).publishEvent(any());
     }
 }

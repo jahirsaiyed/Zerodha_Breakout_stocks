@@ -73,6 +73,7 @@ public class PortfolioDbService {
                                             Set<Long> onlyIds) {
         Set<Long> skipped = signalSkipRepository.findSignalIdsByUserId(userId);
         return signalRepository.findByStatus(SignalStatus.ACTIVE).stream()
+                .filter(s -> !s.isPersonal()) // personal signals are never auto-traded
                 .filter(s -> onlyIds == null || onlyIds.contains(s.getId()))
                 .filter(s -> !skipped.contains(s.getId()))
                 .filter(s -> includeInstagram || s.getSource() != SignalSource.INSTAGRAM)

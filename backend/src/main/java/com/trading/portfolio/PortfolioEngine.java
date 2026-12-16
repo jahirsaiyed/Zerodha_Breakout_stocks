@@ -323,6 +323,9 @@ public class PortfolioEngine {
 
         Signal signal = db.getSignalById(signalId)
                 .orElseThrow(() -> new IllegalArgumentException("Signal not found: " + signalId));
+        if (!signal.isVisibleTo(userId)) {
+            throw new IllegalArgumentException("Signal not found: " + signalId);
+        }
         if (signal.getStatus() != SignalStatus.ACTIVE) {
             throw new IllegalArgumentException("Signal is not active");
         }
@@ -379,7 +382,8 @@ public class PortfolioEngine {
      */
     public Long recordManualOrderForNewSignal(UserConfig config, CreateSignalRequest signalRequest,
                                               int quantity, BigDecimal avgPrice) {
-        SignalResponse created = signalService.create(signalRequest);
+        // Personal: the user's own Kite trade must not become a signal other users see or auto-trade.
+        SignalResponse created = signalService.createPersonal(signalRequest, config.getUser().getId());
         try {
             return recordManualOrder(config, created.id(), quantity, avgPrice);
         } catch (RuntimeException e) {

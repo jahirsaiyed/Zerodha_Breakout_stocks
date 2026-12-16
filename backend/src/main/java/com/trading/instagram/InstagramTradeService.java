@@ -127,7 +127,8 @@ public class InstagramTradeService {
     public AddToSignalsResult addRecentToSignals(LocalDate today) {
         LocalDate cutoff = today.minusDays(AUTO_ADD_MAX_AGE_DAYS);
         Set<String> activeSymbols = new HashSet<>();
-        signalRepository.findByStatus(SignalStatus.ACTIVE)
+        signalRepository.findByStatus(SignalStatus.ACTIVE).stream()
+                .filter(s -> !s.isPersonal()) // a user's own recorded trade doesn't block a shared signal
                 .forEach(s -> activeSymbols.add(s.getSymbol().toUpperCase(Locale.ROOT)));
 
         List<Long> ids = new ArrayList<>();

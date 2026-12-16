@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach } from 'vitest'
 import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { SignalsPage } from '../pages/SignalsPage'
-import { renderWithAuth, REGULAR_USER } from './helpers'
+import { renderWithAuth, ADMIN_USER, REGULAR_USER } from './helpers'
 import api from '../lib/api'
 import type { Signal, SignalQuote, Position } from '../lib/types'
 import { SIGNAL_COLUMNS_STORAGE_KEY } from '../lib/signalsColumns'
@@ -50,8 +50,9 @@ function mockApiResponses(overrides?: { signals?: Signal[]; quotes?: SignalQuote
   })
 }
 
-function renderSignals() {
-  return renderWithAuth(<SignalsPage />, { user: REGULAR_USER })
+// Most tests cover admin features (add, edit, cancel, bulk changes); regular-user limits are tested below.
+function renderSignals(user = ADMIN_USER) {
+  return renderWithAuth(<SignalsPage />, { user })
 }
 
 beforeEach(() => {
@@ -340,5 +341,31 @@ describe('SignalsPage', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Allow auto-trade' }))
 
     expect(api.delete).toHaveBeenCalledWith('/signals/1/skip')
+  })
+
+  it('hides add, sync, edit and cancel from regular users but keeps Trade and Skip', async () => {
+    mockApiResponses()
+    renderSignals(REGULAR_USER)
+
+    await waitFor(() => expect(screen.getByText('RELIANCE')).toBeInTheDocument())
+    expect(screen.queryByRole('button', { name: '+ Add Signal' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Sync Now' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Edit' })).not.toBeInTheDocument()
+    expect(screen.getAllByRole('button', { name: 'Trade' }).length).toBeGreaterThan(0)
+
+    await userEvent.click(screen.getByText('RELIANCE'))
+    expect(await screen.findByRole('button', { name: 'Skip auto-trade' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Cancel signal' })).not.toBeInTheDocument()
+  })
+
+  it('marks a personal signal and offers no skip or edit on it', async () => {
+    mockApiResponses({ signals: [{ ...SIGNAL, personal: true }] })
+    renderSignals()
+
+    await waitFor(() => expect(screen.getByText('Personal')).toBeInTheDocument())
+    await userEvent.click(screen.getByText('RELIANCE'))
+    expect(await screen.findByText('Personal · only you')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Skip auto-trade' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Cancel signal' })).not.toBeInTheDocument()
   })
 })

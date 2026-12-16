@@ -12,6 +12,8 @@ interface SignalDrawerProps {
   isClosed: boolean
   /** The user chose not to auto-trade this signal; manual Trade still works. */
   isSkipped: boolean
+  /** Admins may edit or cancel shared signals; everyone else only trades or skips them. */
+  canManage: boolean
   onClose: () => void
   onTrade: () => void
   onRecordManual: () => void
@@ -22,7 +24,7 @@ interface SignalDrawerProps {
 
 /** Side panel with every detail of one signal, and the same actions as its table row. */
 export function SignalDrawer({
-  signal: s, quote, hasPosition, isClosed, isSkipped, onClose, onTrade, onRecordManual, onEdit, onCancel, onToggleSkip,
+  signal: s, quote, hasPosition, isClosed, isSkipped, canManage, onClose, onTrade, onRecordManual, onEdit, onCancel, onToggleSkip,
 }: SignalDrawerProps) {
   const entry = Number(s.entryPrice)
   const stop = Number(s.stopLoss)
@@ -42,6 +44,7 @@ export function SignalDrawer({
         {active && hasPosition && <Badge label="Ordered" variant="indigo" />}
         {active && isClosed && <Badge label="Closed" variant="gray" />}
         {active && isSkipped && !hasPosition && !isClosed && <Badge label="Auto-trade skipped" variant="yellow" />}
+        {s.personal && <Badge label="Personal · only you" variant="gray" />}
         {active && quote?.rank != null && <Badge label={`Rank #${quote.rank}`} variant="gray" />}
       </div>
 
@@ -88,21 +91,25 @@ export function SignalDrawer({
                       className="rounded-lg border border-amber-200 bg-surface px-3.5 py-2 text-sm font-medium text-amber-700 hover:bg-amber-50">
                 Record Manual
               </button>
-              <button onClick={onToggleSkip}
+              {!s.personal && <button onClick={onToggleSkip}
                       title={isSkipped ? 'Let autopilot trade this signal again' : "Autopilot won't trade this signal for you; manual Trade still works"}
                       className="rounded-lg border border-gray-200 px-3.5 py-2 text-sm text-gray-600 hover:border-amber-200 hover:bg-amber-50 hover:text-amber-700">
                 {isSkipped ? 'Allow auto-trade' : 'Skip auto-trade'}
+              </button>}
+            </>
+          )}
+          {canManage && (
+            <>
+              <button onClick={onEdit}
+                      className="rounded-lg border border-gray-200 px-3.5 py-2 text-sm text-gray-600 hover:border-accent-200 hover:bg-accent-50 hover:text-accent-600">
+                Edit
+              </button>
+              <button onClick={onCancel}
+                      className="rounded-lg border border-gray-200 px-3.5 py-2 text-sm text-gray-600 hover:border-red-200 hover:bg-red-50 hover:text-red-600">
+                Cancel signal
               </button>
             </>
           )}
-          <button onClick={onEdit}
-                  className="rounded-lg border border-gray-200 px-3.5 py-2 text-sm text-gray-600 hover:border-accent-200 hover:bg-accent-50 hover:text-accent-600">
-            Edit
-          </button>
-          <button onClick={onCancel}
-                  className="rounded-lg border border-gray-200 px-3.5 py-2 text-sm text-gray-600 hover:border-red-200 hover:bg-red-50 hover:text-red-600">
-            Cancel signal
-          </button>
         </div>
       )}
     </SideDrawer>
