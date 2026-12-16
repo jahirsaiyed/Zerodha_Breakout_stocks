@@ -1,5 +1,6 @@
 package com.trading.portfolio;
 
+import com.trading.portfolio.jobs.RecordedJob;
 import com.trading.notifications.NotificationService;
 import com.trading.signals.Position;
 import com.trading.signals.PositionRepository;
@@ -40,6 +41,7 @@ public class NearStopAlertScheduler {
     private final NotificationService notificationService;
     private final LivePriceService livePriceService;
 
+    @RecordedJob("near-stop-alerts")
     @Scheduled(cron = "0 7/15 9-15 * * MON-FRI", zone = "Asia/Kolkata")
     @Transactional
     public void checkNearStops() {
