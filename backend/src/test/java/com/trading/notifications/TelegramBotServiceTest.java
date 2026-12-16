@@ -66,9 +66,13 @@ class TelegramBotServiceTest {
     }
 
     private void mockBotUpdate(String command) {
+        mockBotUpdate(command, "private", java.time.Instant.now().getEpochSecond());
+    }
+
+    private void mockBotUpdate(String command, String chatType, long date) {
         String json = """
-                {"ok":true,"result":[{"update_id":1,"message":{"text":"%s","chat":{"id":%s,"type":"private"}}}]}
-                """.formatted(command, CHAT_ID);
+                {"ok":true,"result":[{"update_id":1,"message":{"text":"%s","date":%d,"chat":{"id":%s,"type":"%s"}}}]}
+                """.formatted(command, date, CHAT_ID, chatType);
         when(restTemplate.getForEntity(anyString(), eq(String.class)))
                 .thenReturn(ResponseEntity.ok(json));
     }
@@ -170,6 +174,41 @@ class TelegramBotServiceTest {
     void cancelFromOtherChat_ignored() {
         when(userConfigRepository.findAll()).thenReturn(List.of(configWithBot("999999")));
         mockBotUpdate("/cancel 10");
+
+        botService.pollUpdates();
+
+        verifyNoInteractions(autopilotCommands);
+        verify(telegramClient, never()).sendMessage(any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("/cancel from a group chat is refused even when it's the configured chat")
+    void cancelFromGroup_refused() {
+        when(userConfigRepository.findAll()).thenReturn(List.of(configWithBot(CHAT_ID)));
+        mockBotUpdate("/cancel 10", "group", java.time.Instant.now().getEpochSecond());
+
+        botService.pollUpdates();
+
+        verifyNoInteractions(autopilotCommands);
+        verify(telegramClient).sendMessage(eq(BOT_TOKEN), eq(CHAT_ID), contains("only works in a private chat"));
+    }
+
+    @Test
+    @DisplayName("read-only commands still work in a group chat")
+    void portfolioFromGroup_allowed() {
+        when(userConfigRepository.findAll()).thenReturn(List.of(configWithBot(CHAT_ID)));
+        mockBotUpdate("/status", "supergroup", java.time.Instant.now().getEpochSecond());
+
+        botService.pollUpdates();
+
+        verify(telegramClient).sendMessage(eq(BOT_TOKEN), eq(CHAT_ID), contains("System Status"));
+    }
+
+    @Test
+    @DisplayName("a command older than 5 minutes (re-delivered after a restart) is ignored")
+    void staleCommand_ignored() {
+        when(userConfigRepository.findAll()).thenReturn(List.of(configWithBot(CHAT_ID)));
+        mockBotUpdate("/skip 45", "private", java.time.Instant.now().minusSeconds(600).getEpochSecond());
 
         botService.pollUpdates();
 

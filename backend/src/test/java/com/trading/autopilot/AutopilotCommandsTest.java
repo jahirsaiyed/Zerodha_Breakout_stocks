@@ -57,7 +57,7 @@ class AutopilotCommandsTest {
     void cancel_ok() {
         when(positionRepository.findById(10L)).thenReturn(Optional.of(position(10, 1, PositionStatus.PENDING_ENTRY)));
         assertThat(commands.cancel(1L, "10")).contains("Cancelled").contains("INFY");
-        verify(engine).cancelPendingPosition(10L);
+        verify(engine).cancelPendingPosition(1L, 10L);
     }
 
     @Test
@@ -65,7 +65,7 @@ class AutopilotCommandsTest {
     void cancel_otherUser_refused() {
         when(positionRepository.findById(10L)).thenReturn(Optional.of(position(10, 2, PositionStatus.PENDING_ENTRY)));
         assertThat(commands.cancel(1L, "10")).contains("No unfilled order #10");
-        verify(engine, never()).cancelPendingPosition(anyLong());
+        verify(engine, never()).cancelPendingPosition(anyLong(), anyLong());
     }
 
     @Test
@@ -73,14 +73,18 @@ class AutopilotCommandsTest {
     void cancel_filled_refused() {
         when(positionRepository.findById(10L)).thenReturn(Optional.of(position(10, 1, PositionStatus.ACTIVE)));
         assertThat(commands.cancel(1L, "10")).contains("already filled");
-        verify(engine, never()).cancelPendingPosition(anyLong());
+        verify(engine, never()).cancelPendingPosition(anyLong(), anyLong());
     }
 
     @Test
     @DisplayName("/cancel reports an engine failure instead of throwing")
     void cancel_engineFails() {
         when(positionRepository.findById(10L)).thenReturn(Optional.of(position(10, 1, PositionStatus.PENDING_ENTRY)));
-        doThrow(new IllegalStateException("broker down")).when(engine).cancelPendingPosition(10L);
-        assertThat(commands.cancel(1L, "10")).contains("Couldn't cancel");
+        doThrow(new IllegalStateException("Zerodha didn't confirm the cancel")).when(engine).cancelPendingPosition(1L, 10L);
+        assertThat(commands.cancel(1L, "10")).contains("Couldn't cancel #10: Zerodha didn't confirm");
+
+        doThrow(new RuntimeException("boom")).when(engine).cancelPendingPosition(1L, 11L);
+        when(positionRepository.findById(11L)).thenReturn(Optional.of(position(11, 1, PositionStatus.PENDING_ENTRY)));
+        assertThat(commands.cancel(1L, "11")).contains("Couldn't cancel #11 — check the Orders page");
     }
 }

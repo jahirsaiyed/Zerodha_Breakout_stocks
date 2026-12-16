@@ -189,6 +189,23 @@ public class TelegramBotService {
             return;
         }
 
+        // Telegram re-delivers unconfirmed updates after a restart (the offset is in memory):
+        // never act on an old command again.
+        long sentAt = message.path("date").asLong(0);
+        if (Instant.now().getEpochSecond() - sentAt > MAX_COMMAND_AGE_SECONDS) {
+            log.info("Telegram command '{}' for user {} ignored — older than {} s",
+                    command, config.getUser().getId(), MAX_COMMAND_AGE_SECONDS);
+            return;
+        }
+
+        // Commands that change orders or auto-trading only from a private chat with the bot: in a group,
+        // every member could send them.
+        if (MUTATING_COMMANDS.contains(command) && !"private".equals(message.path("chat").path("type").asText())) {
+            telegramClient.sendMessage(token, chatId, "For safety, " + command
+                    + " only works in a private chat with your bot. Open the bot and send it there.");
+            return;
+        }
+
         Long userId = config.getUser().getId();
         String reply = switch (command) {
             case "/portfolio" -> buildPortfolioReply(userId);
@@ -204,6 +221,9 @@ public class TelegramBotService {
 
         telegramClient.sendMessage(token, chatId, reply);
     }
+
+    static final long MAX_COMMAND_AGE_SECONDS = 300;
+    private static final java.util.Set<String> MUTATING_COMMANDS = java.util.Set.of("/skip", "/unskip", "/cancel");
 
     static final String HELP = """
             Commands:

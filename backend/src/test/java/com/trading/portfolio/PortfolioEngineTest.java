@@ -1350,6 +1350,61 @@ class PortfolioEngineTest {
         assertThat(preview.reason()).containsIgnoringCase("closed");
     }
 
+    // ── cancelPendingPosition ────────────────────────────────────────────────
+
+    private void pendingForCancel(Position pos) {
+        when(db.getPositionsByStatus(1L, PositionStatus.PENDING_ENTRY)).thenReturn(List.of(pos));
+        when(db.getUserConfigByUserId(1L)).thenReturn(java.util.Optional.of(userConfig));
+        when(brokerAdapterFactory.forUser(userConfig)).thenReturn(broker);
+    }
+
+    @Test
+    @DisplayName("cancelPendingPosition cancels at Zerodha and marks the position cancelled")
+    void cancelPending_ok() {
+        pendingForCancel(buildPosition(10L, user, "INFY", "ORD1"));
+
+        engine.cancelPendingPosition(1L, 10L);
+
+        verify(broker).cancelOrder("ORD1");
+        verify(db).markPositionCancelled(10L);
+    }
+
+    @Test
+    @DisplayName("cancelPendingPosition: cancel fails and the order has filled → position untouched, error raised")
+    void cancelPending_cancelFailsOrderFilled_untouched() {
+        pendingForCancel(buildPosition(10L, user, "INFY", "ORD1"));
+        doThrow(new com.trading.broker.BrokerOrderException("Order cannot be cancelled")).when(broker).cancelOrder("ORD1");
+        when(broker.getOrderDetail("ORD1")).thenReturn(new com.trading.broker.BrokerOrderDetail(
+                com.trading.broker.BrokerOrderStatus.COMPLETE, 4, new BigDecimal("1500")));
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> engine.cancelPendingPosition(1L, 10L))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("COMPLETE");
+        verify(db, never()).markPositionCancelled(anyLong());
+    }
+
+    @Test
+    @DisplayName("cancelPendingPosition: cancel fails but Zerodha shows it already cancelled → marked cancelled")
+    void cancelPending_cancelFailsAlreadyCancelled_marked() {
+        pendingForCancel(buildPosition(10L, user, "INFY", "ORD1"));
+        doThrow(new com.trading.broker.BrokerOrderException("already cancelled")).when(broker).cancelOrder("ORD1");
+        when(broker.getOrderDetail("ORD1")).thenReturn(new com.trading.broker.BrokerOrderDetail(
+                com.trading.broker.BrokerOrderStatus.CANCELLED, 0, BigDecimal.ZERO));
+
+        engine.cancelPendingPosition(1L, 10L);
+
+        verify(db).markPositionCancelled(10L);
+    }
+
+    @Test
+    @DisplayName("cancelPendingPosition refuses a position that isn't the user's pending entry")
+    void cancelPending_notOwned_refused() {
+        when(db.getPositionsByStatus(1L, PositionStatus.PENDING_ENTRY)).thenReturn(List.of());
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> engine.cancelPendingPosition(1L, 10L))
+                .isInstanceOf(IllegalArgumentException.class);
+        verify(broker, never()).cancelOrder(anyString());
+    }
+
     // ── Grace period ──────────────────────────────────────────────────────────
 
     @Test

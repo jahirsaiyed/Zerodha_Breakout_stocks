@@ -62,8 +62,10 @@ public class AutopilotCommands {
                     + " — nothing to cancel. Use the Positions page to exit.";
         }
         try {
-            engine.cancelPendingPosition(id.get());
+            engine.cancelPendingPosition(userId, id.get());
             return "Cancelled the " + pos.get().getSymbol() + " order (#" + id.get() + ").";
+        } catch (IllegalStateException e) {
+            return "Couldn't cancel #" + id.get() + ": " + e.getMessage();
         } catch (RuntimeException e) {
             log.error("[TELEGRAM] /cancel {} for user={} failed: {}", id.get(), userId, e.getMessage(), e);
             return "Couldn't cancel #" + id.get() + " — check the Orders page or Kite.";
