@@ -27,7 +27,8 @@ public class LoginRateLimitFilter extends OncePerRequestFilter {
     private static final int MAX_ATTEMPTS = 10;
     private static final long WINDOW_MS = 60_000;
     private static final Set<String> LIMITED_PATHS =
-            Set.of("/api/auth/login", "/api/auth/password/forgot", "/api/auth/password/reset");
+            Set.of("/api/auth/login", "/api/auth/password/forgot", "/api/auth/password/reset",
+                    "/api/zerodha/quick-connect/totp", "/api/zerodha/quick-connect/start");
 
     /** Map of "path|IP" → [windowStartMs, attemptCount] */
     private final ConcurrentHashMap<String, long[]> buckets = new ConcurrentHashMap<>();

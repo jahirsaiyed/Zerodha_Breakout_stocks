@@ -25,6 +25,7 @@ class ZerodhaAuthServiceTest {
     @Mock BrokerAdapterFactory brokerAdapterFactory;
     @Mock EncryptionUtil encryptionUtil;
     @Mock UserConfigRepository userConfigRepository;
+    @Mock org.springframework.context.ApplicationEventPublisher events;
     @InjectMocks ZerodhaAuthService zerodhaAuthService;
 
     private UserConfig baseConfig() {
@@ -87,6 +88,7 @@ class ZerodhaAuthServiceTest {
         assertThat(config.getZerodhaConnected()).isTrue();
         assertThat(config.getZerodhaAccessToken()).isEqualTo("encryptedAccessToken");
         verify(userConfigRepository).save(config);
+        verify(events).publishEvent(new com.trading.zerodha.events.ZerodhaConnectedEvent(1L));
     }
 
     @Test

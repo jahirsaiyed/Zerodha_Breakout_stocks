@@ -80,6 +80,22 @@ public class PortfolioEngine {
         }
     }
 
+    /** One user's trade run (e.g. the catch-up right after they connect Zerodha); same lock and rules. */
+    public void runCoreLoopForUserId(Long userId) {
+        UserConfig config = db.getUserConfigByUserId(userId).orElse(null);
+        if (config == null || !Boolean.TRUE.equals(config.getZerodhaConnected())) {
+            log.info("[TRADE] user={} catch-up skipped — not connected", userId);
+            return;
+        }
+        try {
+            if (!tradeLock.tryRun(userId, SCHEDULED_LOCK_WAIT, () -> runCoreLoopForUser(config))) {
+                log.info("[TRADE] user={} catch-up skipped — loop already running", userId);
+            }
+        } catch (BrokerTokenException e) {
+            log.warn("[TRADE] user={} catch-up skipped — token expired", userId);
+        }
+    }
+
     private void runCoreLoopForUser(UserConfig config) {
         Long userId = config.getUser().getId();
 

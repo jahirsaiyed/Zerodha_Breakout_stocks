@@ -33,10 +33,15 @@ public class MarketHours {
         this.clock = clock;
     }
 
+    /** Mon–Fri in IST (holidays not modelled). */
+    public static boolean isTradingDay(ZonedDateTime at) {
+        DayOfWeek day = at.withZoneSameInstant(IST).getDayOfWeek();
+        return day != DayOfWeek.SATURDAY && day != DayOfWeek.SUNDAY;
+    }
+
     public static boolean isOpen(ZonedDateTime at) {
         ZonedDateTime ist = at.withZoneSameInstant(IST);
-        DayOfWeek day = ist.getDayOfWeek();
-        if (day == DayOfWeek.SATURDAY || day == DayOfWeek.SUNDAY) {
+        if (!isTradingDay(ist)) {
             return false;
         }
         LocalTime time = ist.toLocalTime();

@@ -37,6 +37,7 @@ public class ZerodhaAuthService {
     private final BrokerAdapterFactory brokerAdapterFactory;
     private final EncryptionUtil encryptionUtil;
     private final UserConfigRepository userConfigRepository;
+    private final org.springframework.context.ApplicationEventPublisher events;
 
     /** In-flight OAuth states: nonce → (userId, expiresAt) */
     private final ConcurrentHashMap<String, OAuthPending> pending = new ConcurrentHashMap<>();
@@ -101,6 +102,7 @@ public class ZerodhaAuthService {
         userConfigRepository.save(config);
 
         log.info("Zerodha OAuth completed successfully for userId={}", state.userId());
+        events.publishEvent(new com.trading.zerodha.events.ZerodhaConnectedEvent(state.userId()));
     }
 
     // ── Status ────────────────────────────────────────────────────────────────
@@ -156,6 +158,6 @@ public class ZerodhaAuthService {
 
     // ── Records ───────────────────────────────────────────────────────────────
 
-    record OAuthInitResult(String nonce, String loginUrl) {}
+    public record OAuthInitResult(String nonce, String loginUrl) {}
     record OAuthPending(Long userId, Instant expiresAt) {}
 }
