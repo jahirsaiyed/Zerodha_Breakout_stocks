@@ -1,6 +1,7 @@
 package com.trading.instagram;
 
 import com.trading.instagram.dto.AddToSignalsResult;
+import com.trading.instagram.dto.DeleteTradesResult;
 import com.trading.instagram.dto.ImportResult;
 import com.trading.instagram.dto.InstagramQuote;
 import org.junit.jupiter.api.DisplayName;
@@ -116,6 +117,41 @@ class InstagramControllerTest {
         mockMvc.perform(post("/api/instagram/trades/add-to-signals").with(csrf())
                         .contentType(MediaType.APPLICATION_JSON).content("{\"ids\":[]}"))
                 .andExpect(status().isBadRequest());
+        verifyNoInteractions(service);
+    }
+
+    @Test
+    @WithMockUser(roles = "ADMIN")
+    @DisplayName("POST /api/instagram/trades/delete returns per-row results")
+    void deleteTrades_returnsResults() throws Exception {
+        when(service.deleteTrades(List.of(1L, 2L))).thenReturn(new DeleteTradesResult(List.of(
+                DeleteTradesResult.Item.ok(1L, "FORTIS"),
+                DeleteTradesResult.Item.failed(2L, "XYZ", "has a position"))));
+
+        mockMvc.perform(post("/api/instagram/trades/delete").with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"ids\":[1,2]}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.results[0].deleted").value(true))
+                .andExpect(jsonPath("$.data.results[1].error").value("has a position"));
+    }
+
+    @Test
+    @WithMockUser(roles = "ADMIN")
+    @DisplayName("POST /api/instagram/trades/delete with no ids is a 400")
+    void deleteTrades_empty_400() throws Exception {
+        mockMvc.perform(post("/api/instagram/trades/delete").with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"ids\":[]}"))
+                .andExpect(status().isBadRequest());
+        verifyNoInteractions(service);
+    }
+
+    @Test
+    @WithMockUser(roles = "USER")
+    @DisplayName("regular users can't delete Instagram setups (403)")
+    void regularUser_cannotDelete() throws Exception {
+        mockMvc.perform(post("/api/instagram/trades/delete").with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"ids\":[1]}"))
+                .andExpect(status().isForbidden());
         verifyNoInteractions(service);
     }
 

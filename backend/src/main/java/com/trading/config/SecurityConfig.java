@@ -54,7 +54,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.PUT, "/api/signals/*").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.DELETE, "/api/signals/*").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.POST, "/api/instagram/import",
-                                "/api/instagram/trades/add-to-signals").hasRole("ADMIN")
+                                "/api/instagram/trades/add-to-signals", "/api/instagram/trades/delete").hasRole("ADMIN")
                         .requestMatchers("/actuator/health").permitAll()
                         .requestMatchers("/swagger-ui/**", "/swagger-ui.html", "/v3/api-docs/**").permitAll()
                         .anyRequest().authenticated())

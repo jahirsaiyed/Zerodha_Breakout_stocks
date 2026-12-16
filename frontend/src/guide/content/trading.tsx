@@ -92,6 +92,9 @@ export function Instagram() {
             WCB = weekly close basis).</>,
           <><B>Add to signals.</B> Tick the rows you like and click <Ui>Add to signals</Ui>. They appear on the
             Signals page with the <i>Instagram</i> badge, and the row here shows <B>In signals</B>.</>,
+          <><B>Delete (admins).</B> Click a row, then <Ui>Delete setup</Ui> in the side panel. The setup and the signal
+            made from it are removed for everyone. It is refused if anyone has traded that signal, even if the
+            position is closed — cancel the signal instead. A setup that is imported again comes back.</>,
         ]} />
       </Section>
 

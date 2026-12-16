@@ -38,6 +38,29 @@ class SignalServiceTest {
                 syncLogRepository, instrumentCacheService, events);
     }
 
+    // --- deleteUnused ---
+
+    @Test
+    @DisplayName("deleteUnused: removes a signal nobody traded")
+    void deleteUnused_removesUntradedSignal() {
+        when(positionRepository.existsBySignalId(7L)).thenReturn(false);
+
+        signalService.deleteUnused(7L);
+
+        verify(signalRepository).deleteById(7L);
+    }
+
+    @Test
+    @DisplayName("deleteUnused: refuses once any position, even a closed one, references the signal")
+    void deleteUnused_refusesWhenAnyPositionExists() {
+        when(positionRepository.existsBySignalId(7L)).thenReturn(true);
+
+        assertThatThrownBy(() -> signalService.deleteUnused(7L))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("has a position");
+        verify(signalRepository, never()).deleteById(any());
+    }
+
     // --- create ---
 
     @Test

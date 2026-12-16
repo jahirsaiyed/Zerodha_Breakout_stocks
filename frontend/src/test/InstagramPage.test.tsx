@@ -145,6 +145,68 @@ describe('InstagramPage', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 
+  it('deletes a setup from the drawer after a confirm, and refreshes signals too', async () => {
+    mockTrades()
+    mockPost().mockResolvedValue({
+      data: { data: { results: [{ instagramTradeId: 2, symbol: 'TCS', deleted: true, error: null }] } },
+    })
+    renderWithAuth(<InstagramPage />, { user: ADMIN_USER })
+    const user = userEvent.setup()
+
+    await user.click(await screen.findByText('TCS'))
+    const drawer = screen.getByRole('dialog', { name: 'TCS details' })
+    await user.click(within(drawer).getByRole('button', { name: 'Delete setup' }))
+    expect(mockPost()).not.toHaveBeenCalled()
+    expect(within(drawer).getByText(/and its signal #9/)).toBeInTheDocument()
+    await user.click(within(drawer).getByRole('button', { name: 'Yes, delete' }))
+
+    expect(mockPost()).toHaveBeenCalledWith('/instagram/trades/delete', { ids: [2] })
+    expect(await screen.findByText('Deleted TCS')).toBeInTheDocument()
+    expect(screen.queryByRole('dialog', { name: 'TCS details' })).not.toBeInTheDocument()
+  })
+
+  it('keeps the drawer open and explains when a setup cannot be deleted', async () => {
+    mockTrades()
+    mockPost().mockResolvedValue({
+      data: { data: { results: [{ instagramTradeId: 2, symbol: 'TCS', deleted: false,
+        error: 'Signal 9 has a position (open or closed), so it can only be cancelled' }] } },
+    })
+    renderWithAuth(<InstagramPage />, { user: ADMIN_USER })
+    const user = userEvent.setup()
+
+    await user.click(await screen.findByText('TCS'))
+    await user.click(screen.getByRole('button', { name: 'Delete setup' }))
+    await user.click(screen.getByRole('button', { name: 'Yes, delete' }))
+
+    expect(await screen.findByText('Could not delete TCS')).toBeInTheDocument()
+    expect(screen.getByText('Signal 9 has a position (open or closed), so it can only be cancelled')).toBeInTheDocument()
+    expect(screen.getByRole('dialog', { name: 'TCS details' })).toBeInTheDocument()
+  })
+
+  it('Keep backs out of a delete without calling the API', async () => {
+    mockTrades()
+    renderWithAuth(<InstagramPage />, { user: ADMIN_USER })
+    const user = userEvent.setup()
+
+    await user.click(await screen.findByText('FORTIS'))
+    await user.click(screen.getByRole('button', { name: 'Delete setup' }))
+    await user.click(screen.getByRole('button', { name: 'Keep' }))
+
+    expect(screen.getByRole('button', { name: 'Delete setup' })).toBeInTheDocument()
+    expect(mockPost()).not.toHaveBeenCalled()
+  })
+
+  it('hides delete from regular users', async () => {
+    mockTrades()
+    renderWithAuth(<InstagramPage />, { user: REGULAR_USER })
+    const user = userEvent.setup()
+
+    await user.click(await screen.findByText('FORTIS'))
+
+    expect(screen.getByRole('dialog', { name: 'FORTIS details' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Delete setup' })).not.toBeInTheDocument()
+  })
+
   it('hides import and add-to-signals from regular users (signals are shared)', async () => {
     renderWithAuth(<InstagramPage />, { user: REGULAR_USER })
 

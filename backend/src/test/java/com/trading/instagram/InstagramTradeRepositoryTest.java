@@ -87,4 +87,43 @@ class InstagramTradeRepositoryTest {
         assertThat(tradeRepository.findBySignalIsNull()).extracting(InstagramTrade::getPostShortcode)
                 .containsExactly("FRESH");
     }
+
+    private Signal instagramSignal() {
+        return signalRepository.save(Signal.builder()
+                .symbol("FORTIS").entryPrice(new BigDecimal("839")).stopLoss(new BigDecimal("801"))
+                .target(new BigDecimal("978.5")).riskRewardRatio(new BigDecimal("3.6447"))
+                .source(SignalSource.INSTAGRAM).status(SignalStatus.ACTIVE).closingBasis(StopLossBasis.DAILY)
+                .build());
+    }
+
+    @Test
+    void existsBySignalIdAndIdNot_seesOnlyOtherSetupsOnTheSameSignal() {
+        Signal signal = instagramSignal();
+        InstagramTrade first = trade("A", null);
+        first.setSignal(signal);
+        first = tradeRepository.save(first);
+
+        assertThat(tradeRepository.existsBySignalIdAndIdNot(signal.getId(), first.getId())).isFalse();
+
+        InstagramTrade second = trade("B", null);
+        second.setSignal(signal);
+        tradeRepository.save(second);
+
+        assertThat(tradeRepository.existsBySignalIdAndIdNot(signal.getId(), first.getId())).isTrue();
+    }
+
+    @Test
+    void deletingTheSetupThenItsSignal_satisfiesTheForeignKey() {
+        Signal signal = instagramSignal();
+        InstagramTrade t = trade("A", null);
+        t.setSignal(signal);
+        t = tradeRepository.save(t);
+
+        tradeRepository.delete(t);
+        tradeRepository.flush();
+        signalRepository.deleteById(signal.getId());
+
+        assertThat(tradeRepository.findAll()).isEmpty();
+        assertThat(signalRepository.findById(signal.getId())).isEmpty();
+    }
 }

@@ -1,6 +1,7 @@
 package com.trading.instagram;
 
 import com.trading.instagram.dto.AddToSignalsResult;
+import com.trading.instagram.dto.DeleteTradesResult;
 import com.trading.instagram.dto.ImportResult;
 import com.trading.instagram.dto.InstagramExportFile;
 import com.trading.instagram.dto.InstagramExportTrade;
@@ -228,6 +229,80 @@ class InstagramTradeServiceTest {
                 AddToSignalsResult.Item.failed(1L, "NOTREAL", "'NOTREAL' is not a valid NSE equity symbol."));
         assertThat(result.results().get(1).added()).isTrue();
         assertThat(bad.getSignal()).isNull();
+    }
+
+    @Test
+    @DisplayName("deleteTrades removes the setup first, then its untraded signal")
+    void deleteTrades_removesSetupThenSignal() {
+        InstagramTrade t = stored(1L, "FORTIS");
+        t.setSignal(Signal.builder().id(10L).status(SignalStatus.ACTIVE).build());
+        when(tradeRepository.findById(1L)).thenReturn(Optional.of(t));
+        when(tradeRepository.existsBySignalIdAndIdNot(10L, 1L)).thenReturn(false);
+
+        DeleteTradesResult result = service.deleteTrades(List.of(1L));
+
+        assertThat(result.results()).containsExactly(DeleteTradesResult.Item.ok(1L, "FORTIS"));
+        var order = inOrder(tradeRepository, signalService);
+        order.verify(tradeRepository).delete(t);
+        order.verify(tradeRepository).flush();
+        order.verify(signalService).deleteUnused(10L);
+    }
+
+    @Test
+    @DisplayName("deleteTrades on a setup with no signal only deletes the setup")
+    void deleteTrades_noSignal() {
+        InstagramTrade t = stored(1L, "FORTIS");
+        when(tradeRepository.findById(1L)).thenReturn(Optional.of(t));
+
+        DeleteTradesResult result = service.deleteTrades(List.of(1L));
+
+        assertThat(result.results().get(0).deleted()).isTrue();
+        verify(tradeRepository).delete(t);
+        verifyNoInteractions(signalService);
+    }
+
+    @Test
+    @DisplayName("deleteTrades keeps a signal that another setup still points at")
+    void deleteTrades_keepsSharedSignal() {
+        InstagramTrade t = stored(1L, "FORTIS");
+        t.setSignal(Signal.builder().id(10L).status(SignalStatus.ACTIVE).build());
+        when(tradeRepository.findById(1L)).thenReturn(Optional.of(t));
+        when(tradeRepository.existsBySignalIdAndIdNot(10L, 1L)).thenReturn(true);
+
+        DeleteTradesResult result = service.deleteTrades(List.of(1L));
+
+        assertThat(result.results().get(0).deleted()).isTrue();
+        verify(signalService, never()).deleteUnused(any());
+    }
+
+    @Test
+    @DisplayName("deleteTrades reports a refused signal and still deletes the others")
+    void deleteTrades_partialFailure() {
+        InstagramTrade traded = stored(1L, "FORTIS");
+        traded.setSignal(Signal.builder().id(10L).status(SignalStatus.ACTIVE).build());
+        InstagramTrade plain = stored(2L, "TCS");
+        when(tradeRepository.findById(1L)).thenReturn(Optional.of(traded));
+        when(tradeRepository.findById(2L)).thenReturn(Optional.of(plain));
+        doThrow(new IllegalArgumentException("Signal 10 has a position")).when(signalService).deleteUnused(10L);
+
+        DeleteTradesResult result = service.deleteTrades(new ArrayList<>(List.of(1L, 2L, 1L)));
+
+        assertThat(result.results()).containsExactly(
+                DeleteTradesResult.Item.failed(1L, "FORTIS", "Signal 10 has a position"),
+                DeleteTradesResult.Item.ok(2L, "TCS"));
+        verify(tradeRepository).delete(plain);
+    }
+
+    @Test
+    @DisplayName("deleteTrades reports an unknown id")
+    void deleteTrades_notFound() {
+        when(tradeRepository.findById(9L)).thenReturn(Optional.empty());
+
+        DeleteTradesResult result = service.deleteTrades(List.of(9L));
+
+        assertThat(result.results()).containsExactly(
+                DeleteTradesResult.Item.failed(9L, null, "Instagram trade not found"));
+        verify(tradeRepository, never()).delete(any());
     }
 
     @Test

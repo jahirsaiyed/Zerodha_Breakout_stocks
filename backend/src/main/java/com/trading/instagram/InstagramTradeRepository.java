@@ -15,6 +15,9 @@ public interface InstagramTradeRepository extends JpaRepository<InstagramTrade, 
     /** Setups that have never been turned into a signal. */
     List<InstagramTrade> findBySignalIsNull();
 
+    /** Whether a setup other than {@code id} was also turned into this signal. */
+    boolean existsBySignalIdAndIdNot(Long signalId, Long id);
+
     @Query("SELECT DISTINCT t.symbol FROM InstagramTrade t ORDER BY t.symbol")
     List<String> findDistinctSymbols();
 }
