@@ -85,6 +85,37 @@ class ZerodhaAuthControllerTest {
     }
 
     @Test
+    @DisplayName("callback after a one-tap quick-connect lands on the public quick-connect page")
+    void callback_quickConnect_landsOnQuickConnectPage() throws Exception {
+        when(zerodhaProperties.getFrontendUrl()).thenReturn("http://localhost:5173");
+        doNothing().when(zerodhaAuthService).complete(anyString(), anyString());
+
+        mockMvc.perform(get("/api/zerodha/callback")
+                        .param("status", "success")
+                        .param("request_token", "tok123")
+                        .cookie(new Cookie("zerodha_oauth_nonce", "nonce123"),
+                                new Cookie("zerodha_oauth_quick", "1")))
+                .andExpect(header().string("Location",
+                        "http://localhost:5173/zerodha/quick-connect?zerodha=connected"))
+                .andExpect(cookie().maxAge("zerodha_oauth_quick", 0));
+    }
+
+    @Test
+    @DisplayName("quick-connect callback with a failed exchange lands on the quick-connect page's error state")
+    void callback_quickConnect_failure() throws Exception {
+        when(zerodhaProperties.getFrontendUrl()).thenReturn("http://localhost:5173");
+        doThrow(new IllegalStateException("x")).when(zerodhaAuthService).complete(anyString(), anyString());
+
+        mockMvc.perform(get("/api/zerodha/callback")
+                        .param("status", "success")
+                        .param("request_token", "tok123")
+                        .cookie(new Cookie("zerodha_oauth_nonce", "nonce123"),
+                                new Cookie("zerodha_oauth_quick", "1")))
+                .andExpect(header().string("Location",
+                        "http://localhost:5173/zerodha/quick-connect?zerodha=error&reason=token_exchange_failed"));
+    }
+
+    @Test
     @DisplayName("GET /api/zerodha/callback non-success → redirects to error")
     void callback_nonSuccessStatus_redirectsToError() throws Exception {
         when(zerodhaProperties.getFrontendUrl()).thenReturn("http://localhost:5173");

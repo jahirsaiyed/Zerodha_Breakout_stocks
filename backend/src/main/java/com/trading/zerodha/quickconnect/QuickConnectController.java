@@ -55,6 +55,8 @@ public class QuickConnectController {
             return;
         }
         ZerodhaAuthController.addNonceCookie(response, result.nonce());
+        ZerodhaAuthController.addQuickConnectCookie(response);
+        response.setHeader("Referrer-Policy", "no-referrer"); // the page URL carries the link token
         response.sendRedirect(result.loginUrl());
     }
 }

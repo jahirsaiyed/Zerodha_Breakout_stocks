@@ -60,9 +60,11 @@ class QuickConnectControllerTest {
                         .contentType(MediaType.APPLICATION_FORM_URLENCODED).param("token", "tok"))
                 .andExpect(status().is3xxRedirection())
                 .andExpect(redirectedUrl("https://kite.zerodha.com/connect/login?x=1"))
+                .andExpect(header().string("Referrer-Policy", "no-referrer"))
                 .andExpect(cookie().value("zerodha_oauth_nonce", "n1"))
                 .andExpect(cookie().httpOnly("zerodha_oauth_nonce", true))
-                .andExpect(cookie().path("zerodha_oauth_nonce", "/api/zerodha"));
+                .andExpect(cookie().path("zerodha_oauth_nonce", "/api/zerodha"))
+                .andExpect(cookie().value("zerodha_oauth_quick", "1"));
     }
 
     @Test
