@@ -91,6 +91,12 @@ public interface BrokerAdapter {
      */
     java.util.Optional<SellFill> getTodaysExternalSells(String symbol);
 
+    /**
+     * Ids of today's orders tagged exactly {@code tag} that are working or filled (not cancelled or
+     * rejected) — finds an order that was placed but never recorded, e.g. after a timeout.
+     */
+    List<String> getTodaysLiveOrFilledOrderIds(String tag);
+
     BigDecimal getAvailableMargin();
 
     /**

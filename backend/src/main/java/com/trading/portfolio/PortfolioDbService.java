@@ -338,6 +338,134 @@ public class PortfolioDbService {
         positionRepository.save(position);
     }
 
+    // ── Closing-basis stop-loss exits ────────────────────────────────────────
+
+    @Transactional(readOnly = true)
+    public List<Position> getPositionsWithSlExitDue() {
+        return positionRepository.findByStatusAndSlExitDueAtIsNotNull(PositionStatus.ACTIVE);
+    }
+
+    /** Marks the stop as breached; a position already marked keeps its first breach time. */
+    @Transactional
+    public void markSlExitDue(Long positionId, LocalDateTime at) {
+        positionRepository.findById(positionId).ifPresent(p -> {
+            if (p.getSlExitDueAt() != null) return;
+            p.setSlExitDueAt(at);
+            positionRepository.save(p);
+        });
+    }
+
+    /** Records a stop-loss sell placed at Zerodha: on the position (so it is awaited) and in Orders. */
+    @Transactional
+    public void recordSlExitOrder(Long positionId, String zerodhaOrderId, int quantity, BigDecimal price,
+                                  LocalDateTime at) {
+        Position position = positionRepository.findById(positionId).orElseThrow();
+        position.setSlExitOrderId(zerodhaOrderId);
+        position.setSlExitPlacedAt(at);
+        positionRepository.save(position);
+        orderRepository.save(Order.builder()
+                .user(position.getUser())
+                .position(position)
+                .zerodhaOrderId(zerodhaOrderId)
+                .type(OrderType.EXIT_SL)
+                .orderKind(OrderKind.MARKET)
+                .symbol(position.getSymbol())
+                .quantity(quantity)
+                .price(price)
+                .status(OrderStatus.PENDING)
+                .build());
+    }
+
+    /**
+     * The working stop-loss sell ended without filling completely (cancelled, rejected, expired): forget it so
+     * a new one can go in. Shares it did sell ({@code soldQty} at {@code soldPrice}; 0 for none) leave the
+     * position in the same transaction, their P&amp;L carried in realisedPnl until the rest is sold — so a crash
+     * can't count them twice.
+     */
+    @Transactional
+    public void endSlExitOrder(Long positionId, OrderStatus finalStatus, String statusMessage,
+                               int soldQty, BigDecimal soldPrice) {
+        Position position = positionRepository.findById(positionId).orElseThrow();
+        if (soldQty > 0 && soldPrice != null && soldQty < position.getQuantity()) {
+            BigDecimal soldPnl = soldPrice.subtract(position.getAvgEntryPrice()).multiply(BigDecimal.valueOf(soldQty));
+            BigDecimal carried = position.getRealisedPnl() != null ? position.getRealisedPnl() : BigDecimal.ZERO;
+            position.setQuantity(position.getQuantity() - soldQty);
+            position.setRealisedPnl(carried.add(soldPnl));
+        }
+        String orderId = position.getSlExitOrderId();
+        position.setSlExitOrderId(null);
+        position.setSlExitPlacedAt(null);
+        positionRepository.save(position);
+        if (orderId == null) return;
+        orderRepository.findFirstByZerodhaOrderId(orderId).ifPresent(o -> {
+            o.setStatus(finalStatus);
+            if (statusMessage != null) o.setStatusMessage(truncate(statusMessage, 500));
+            orderRepository.save(o);
+        });
+    }
+
+    @Transactional(readOnly = true)
+    public Optional<BigDecimal> getOrderPrice(String zerodhaOrderId) {
+        if (zerodhaOrderId == null) return Optional.empty();
+        return orderRepository.findFirstByZerodhaOrderId(zerodhaOrderId).map(Order::getPrice);
+    }
+
+    /** Counts one failed stop-loss sell attempt; returns the new total. */
+    @Transactional
+    public int addSlExitFailure(Long positionId) {
+        Position position = positionRepository.findById(positionId).orElseThrow();
+        position.setSlExitAttempts(position.getSlExitAttempts() + 1);
+        positionRepository.save(position);
+        return position.getSlExitAttempts();
+    }
+
+    @Transactional
+    public void markSlExitAlerted(Long positionId) {
+        positionRepository.findById(positionId).ifPresent(p -> {
+            p.setSlExitAlerted(true);
+            positionRepository.save(p);
+        });
+    }
+
+    /**
+     * Closes the position as CLOSED_SL once the stop-loss sell is known to have filled. {@code estimated} when
+     * the exit price is not Zerodha's fill price (the sale was inferred from holdings).
+     */
+    @Transactional
+    public void completeSlExit(Long positionId, BigDecimal exitPrice, BigDecimal realisedPnl, boolean estimated) {
+        Position position = positionRepository.findById(positionId).orElseThrow();
+        String orderId = position.getSlExitOrderId();
+        position.setStatus(PositionStatus.CLOSED_SL);
+        position.setExitPrice(exitPrice);
+        position.setExitPriceEstimated(estimated);
+        position.setRealisedPnl(realisedPnl);
+        position.setClosedAt(LocalDateTime.now());
+        position.setSlExitOrderId(null);
+        positionRepository.save(position);
+        if (orderId == null) return;
+        orderRepository.findFirstByZerodhaOrderId(orderId).ifPresent(o -> {
+            o.setStatus(OrderStatus.FILLED);
+            orderRepository.save(o);
+        });
+    }
+
+    // ── Target GTT bookkeeping ───────────────────────────────────────────────
+
+    @Transactional(readOnly = true)
+    public List<Position> getActivePositionsMissingTarget() {
+        return positionRepository.findActiveMissingTarget();
+    }
+
+    /** Sets (or, with a null id, clears) the position's target GTT. */
+    @Transactional
+    public void setTargetGtt(Long positionId, String gttId, Integer gttQuantity) {
+        positionRepository.findById(positionId).ifPresent(p -> {
+            p.setGttOrderId(gttId);
+            p.setGttQuantity(gttId != null ? gttQuantity : null);
+            positionRepository.save(p);
+        });
+    }
+
     // ── Holdings reconciler state ────────────────────────────────────────────
 
     @Transactional

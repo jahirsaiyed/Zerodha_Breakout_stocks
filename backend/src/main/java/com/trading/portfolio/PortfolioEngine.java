@@ -7,7 +7,6 @@ import com.trading.signals.*;
 import com.trading.signals.dto.CreateSignalRequest;
 import com.trading.signals.dto.SignalResponse;
 import com.trading.users.UserConfig;
-import com.trading.signals.StopLossBasis;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
@@ -586,7 +585,7 @@ public class PortfolioEngine {
      * configured percentage of the filled quantity is booked, clamped to leave at least 1 share
      * so the remainder can carry a breakeven stop-loss.
      */
-    private int targetBookQuantity(UserConfig config, int filledQty) {
+    static int targetBookQuantity(UserConfig config, int filledQty) {
         if (!Boolean.TRUE.equals(config.getPartialProfitBookingEnabled())) {
             return filledQty;
         }
@@ -700,117 +699,6 @@ public class PortfolioEngine {
         log.info("[GTT] PARTIAL_TARGET pos={} symbol={} sold={} remaining={} fillPrice={} breakevenSl={}",
                 pos.getId(), pos.getSymbol(), soldQty, remainingQty, fillPrice, breakevenSl);
         return GttCheck.TRIGGERED;
-    }
-
-    // ── Closing-basis stop-loss check ─────────────────────────────────────────
-
-    /**
-     * Checks all ACTIVE positions whose signal has the given {@link StopLossBasis}.
-     * At the moment this runs (scheduled to align with candle closes), the current LTP
-     * approximates the closing price for that timeframe. If LTP is below the signal's
-     * stop-loss, a market sell is placed immediately and the position is closed as SL.
-     */
-    public void checkClosingBasisStopLoss(StopLossBasis basis) {
-        List<Position> positions = db.getActivePositionsByBasis(basis);
-        if (positions.isEmpty()) return;
-
-        Map<Long, List<Position>> byUser = positions.stream()
-                .collect(Collectors.groupingBy(p -> p.getUser().getId()));
-
-        log.info("[SL-{}] START — {} active position(s) across {} user(s)", basis, positions.size(), byUser.size());
-        for (Map.Entry<Long, List<Position>> entry : byUser.entrySet()) {
-            db.getUserConfigByUserId(entry.getKey()).ifPresent(config -> {
-                try {
-                    BrokerAdapter broker = brokerAdapterFactory.forUser(config);
-                    List<String> symbols = entry.getValue().stream()
-                            .map(Position::getSymbol).distinct().toList();
-                    Map<String, BigDecimal> quotes = fetchQuotesSafe(broker, config, symbols, basis.name());
-                    for (Position pos : entry.getValue()) {
-                        try {
-                            checkSlForPosition(pos, broker, quotes, basis);
-                        } catch (Exception e) {
-                            log.error("[SL-{}] pos={} symbol={} error: {}", basis, pos.getId(), pos.getSymbol(), e.getMessage(), e);
-                        }
-                    }
-                } catch (BrokerTokenException e) {
-                    log.warn("[SL-{}] user={} skipped — token expired", basis, entry.getKey());
-                }
-            });
-        }
-        log.info("[SL-{}] DONE", basis);
-    }
-
-    /**
-     * Fetches LTP for the given symbols via the broker's quote API, falling back to
-     * {@link LivePriceService} (holdings + day positions — no quote subscription required)
-     * for any symbol the quote API couldn't price. All checked positions are held, so this
-     * fallback covers API keys lacking quote-API permission without skipping the SL check.
-     */
-    private Map<String, BigDecimal> fetchQuotesSafe(BrokerAdapter broker, UserConfig config,
-                                                     List<String> symbols, String tag) {
-        Long userId = config.getUser().getId();
-        Map<String, BigDecimal> quotes;
-        try {
-            quotes = new HashMap<>(broker.getQuotes(symbols));
-        } catch (BrokerTokenException e) {
-            log.warn("[SL-{}] user={} quotes unavailable (permission denied) — falling back to live holdings prices", tag, userId);
-            quotes = new HashMap<>();
-        } catch (BrokerNetworkException e) {
-            log.warn("[SL-{}] user={} quotes fetch failed: {} — falling back to live holdings prices", tag, userId, e.getMessage());
-            quotes = new HashMap<>();
-        }
-
-        Map<String, BigDecimal> fetched = quotes;
-        Set<String> missing = symbols.stream().filter(s -> !fetched.containsKey(s)).collect(Collectors.toSet());
-        if (!missing.isEmpty()) {
-            Map<String, BigDecimal> fallback = livePriceService.getLivePrices(config, missing);
-            quotes.putAll(fallback);
-        }
-        return quotes;
-    }
-
-    private void checkSlForPosition(Position pos, BrokerAdapter broker,
-                                    Map<String, BigDecimal> quotes, StopLossBasis basis) {
-        BigDecimal ltp = quotes.get(pos.getSymbol());
-        if (ltp == null) {
-            log.warn("[SL-{}] no LTP for pos={} symbol={} — skipping", basis, pos.getId(), pos.getSymbol());
-            return;
-        }
-        Signal signal = pos.getSignal();
-        BigDecimal effectiveSl = pos.getBreakevenSl() != null ? pos.getBreakevenSl() : signal.getStopLoss();
-        if (ltp.compareTo(effectiveSl) >= 0) return; // SL not breached
-
-        log.info("[SL-{}] effective SL for pos={} is {} ({})", basis, pos.getId(), effectiveSl,
-                pos.getBreakevenSl() != null ? "breakeven" : "signal");
-
-        log.info("[SL-{}] TRIGGERED pos={} symbol={} ltp={} sl={} — placing market sell",
-                basis, pos.getId(), pos.getSymbol(), ltp, effectiveSl);
-
-        // Cancel target GTT so it doesn't fire after we sell
-        if (pos.getGttOrderId() != null) {
-            try { broker.cancelGttOrder(pos.getGttOrderId()); }
-            catch (Exception e) { log.warn("[SL-{}] could not cancel GTT {} for pos={}: {}",
-                    basis, pos.getGttOrderId(), pos.getId(), e.getMessage()); }
-        }
-
-        String tag = "pos_" + pos.getId() + "_sl";
-        try {
-            // Protected sell (limit just under LTP): Kite's API rejects bare MARKET orders.
-            String sellOrderId = broker.placeMarketSellOrder(pos.getSymbol(), pos.getQuantity(), ltp, tag);
-            db.recordManualExitOrder(pos.getId(), sellOrderId);
-            log.info("[SL-{}] market sell placed pos={} symbol={} qty={} order={}",
-                    basis, pos.getId(), pos.getSymbol(), pos.getQuantity(), sellOrderId);
-        } catch (BrokerException e) {
-            log.error("[SL-{}] market sell FAILED pos={} symbol={}: {}", basis, pos.getId(), pos.getSymbol(), e.getMessage());
-            return; // do not close position in DB if broker call failed
-        }
-
-        BigDecimal pnl = ltp.subtract(pos.getAvgEntryPrice())
-                .multiply(BigDecimal.valueOf(pos.getQuantity()))
-                .setScale(2, RoundingMode.HALF_UP);
-        db.closePosition(pos.getId(), PositionStatus.CLOSED_SL, pnl, ltp);
-        events.publishEvent(new PositionClosedEvent(pos.getId(), pos.getSymbol(), PositionStatus.CLOSED_SL, pnl));
-        log.info("[SL-{}] CLOSED pos={} symbol={} pnl={}", basis, pos.getId(), pos.getSymbol(), pnl);
     }
 
     // ── Unmanaged position detection ──────────────────────────────────────────
@@ -941,6 +829,11 @@ public class PortfolioEngine {
                 .filter(p -> p.getId().equals(positionId))
                 .findFirst()
                 .orElseThrow(() -> new IllegalArgumentException("Active position not found: " + positionId));
+        if (pos.getSlExitOrderId() != null) {
+            // A second sell beside the working stop-loss order would be rejected or oversell.
+            throw new IllegalStateException("A stop-loss sell for " + pos.getSymbol()
+                    + " is already working at Zerodha — wait a few minutes for it to fill.");
+        }
 
         UserConfig config = db.getUserConfigByUserId(pos.getUser().getId())
                 .orElseThrow(() -> new IllegalStateException("No config for user " + pos.getUser().getId()));
@@ -958,7 +851,7 @@ public class PortfolioEngine {
         // actually exit the position. Do NOT mark the DB position closed if the broker call
         // fails — the stock is still held.
         String tag = "pos_" + positionId + "_manual";
-        Map<String, BigDecimal> quotes = fetchQuotesSafe(broker, config, List.of(pos.getSymbol()), tag);
+        Map<String, BigDecimal> quotes = HeldPrices.fetch(broker, livePriceService, config, List.of(pos.getSymbol()), tag);
         BigDecimal ltp = quotes.get(pos.getSymbol());
         if (ltp == null) {
             throw new IllegalStateException("Could not fetch a live price for " + pos.getSymbol()
@@ -998,11 +891,20 @@ public class PortfolioEngine {
             try { broker.cancelGttOrder(pos.getGttOrderId()); }
             catch (Exception e) { log.warn("[MANUAL] could not cancel GTT {}: {}", pos.getGttOrderId(), e.getMessage()); }
         }
+        // Likewise the app's own stop-loss sell, if one is working: the user says the shares are gone.
+        if (pos.getSlExitOrderId() != null) {
+            try { broker.cancelOrder(pos.getSlExitOrderId()); }
+            catch (Exception e) { log.warn("[MANUAL] could not cancel stop-loss sell {}: {}", pos.getSlExitOrderId(), e.getMessage()); }
+            db.endSlExitOrder(positionId, OrderStatus.CANCELLED, "Exit recorded by the user", 0, null);
+        }
 
         db.recordRemoveOrder(positionId, config, null, pos.getQuantity(), exitPrice, OrderKind.MANUAL);
 
+        // Shares an earlier, part-filled stop-loss sell already sold carry their P&L in realisedPnl.
+        BigDecimal carried = pos.getRealisedPnl() != null ? pos.getRealisedPnl() : BigDecimal.ZERO;
         BigDecimal realisedPnl = exitPrice.subtract(pos.getAvgEntryPrice())
-                .multiply(BigDecimal.valueOf(pos.getQuantity()));
+                .multiply(BigDecimal.valueOf(pos.getQuantity()))
+                .add(carried);
         db.closePosition(positionId, PositionStatus.CLOSED_MANUAL, realisedPnl, exitPrice);
         events.publishEvent(new PositionClosedEvent(positionId, pos.getSymbol(),
                 PositionStatus.CLOSED_MANUAL, realisedPnl));
@@ -1023,7 +925,7 @@ public class PortfolioEngine {
     }
 
     private Long addQuantityLocked(Long positionId, int addQty) {
-        Position pos = requireActivePosition(positionId);
+        Position pos = requireQuantityChangeAllowed(positionId);
         UserConfig config = requireConfig(pos);
         if (Boolean.TRUE.equals(config.getTradingPaused())) {
             throw new IllegalStateException("Trading is paused — enable it in Settings");
@@ -1058,7 +960,7 @@ public class PortfolioEngine {
     }
 
     private Long recordAddQuantityLocked(Long positionId, int addQty, BigDecimal avgPrice) {
-        Position pos = requireActivePosition(positionId);
+        Position pos = requireQuantityChangeAllowed(positionId);
         UserConfig config = requireConfig(pos);
 
         log.info("[ADD-QTY] START (manual) pos={} symbol={} +{} avgPrice={}",
@@ -1088,7 +990,7 @@ public class PortfolioEngine {
     }
 
     private Long removeQuantityLocked(Long positionId, int removeQty) {
-        Position pos = requireActivePosition(positionId);
+        Position pos = requireQuantityChangeAllowed(positionId);
         validateRemovalQty(pos, removeQty);
         UserConfig config = requireConfig(pos);
 
@@ -1118,7 +1020,7 @@ public class PortfolioEngine {
     }
 
     private Long recordRemoveQuantityLocked(Long positionId, int removeQty, BigDecimal salePrice) {
-        Position pos = requireActivePosition(positionId);
+        Position pos = requireQuantityChangeAllowed(positionId);
         validateRemovalQty(pos, removeQty);
         UserConfig config = requireConfig(pos);
 
@@ -1143,6 +1045,16 @@ public class PortfolioEngine {
         Long userId = db.getPositionById(positionId).map(p -> p.getUser().getId()).orElse(null);
         if (userId == null) return body.get();
         return tradeLock.callOrThrow(userId, MANUAL_LOCK_WAIT, body);
+    }
+
+    /** An ACTIVE position whose quantity may change: not while the app's stop-loss sell for it is working. */
+    private Position requireQuantityChangeAllowed(Long positionId) {
+        Position pos = requireActivePosition(positionId);
+        if (pos.getSlExitOrderId() != null) {
+            throw new IllegalStateException("A stop-loss sell for " + pos.getSymbol()
+                    + " is working at Zerodha — wait for it to finish before changing the quantity.");
+        }
+        return pos;
     }
 
     private Position requireActivePosition(Long positionId) {
@@ -1230,7 +1142,8 @@ public class PortfolioEngine {
         String newGttId = pos.getGttOrderId();
         Integer newGttQuantity = pos.getGttQuantity();
 
-        if (pos.getGttOrderId() != null) {
+        // A position being sold on its stop-loss gets no new target GTT.
+        if (pos.getGttOrderId() != null && pos.getSlExitDueAt() == null) {
             boolean cancelled;
             try {
                 broker.cancelGttOrder(pos.getGttOrderId());

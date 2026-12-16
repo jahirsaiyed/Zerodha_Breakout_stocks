@@ -121,6 +121,11 @@ public class ZerodhaBrokerAdapter implements BrokerAdapter {
     }
 
     @Override
+    public List<String> getTodaysLiveOrFilledOrderIds(String tag) {
+        return apiClient.getTodaysLiveOrFilledOrderIds(tag);
+    }
+
+    @Override
     public BigDecimal getAvailableMargin() {
         return apiClient.getAvailableMargin();
     }

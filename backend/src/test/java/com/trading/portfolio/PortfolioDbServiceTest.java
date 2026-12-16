@@ -73,6 +73,70 @@ class PortfolioDbServiceTest {
         verify(positionRepository).updateQuantityIfUnchanged(10L, 4, 3, BigDecimal.valueOf(100), null, null);
     }
 
+    // ── stop-loss exits ──────────────────────────────────────────────────────
+
+    private Position slPosition() {
+        Position p = Position.builder().id(10L).symbol("INFY").quantity(4)
+                .avgEntryPrice(BigDecimal.valueOf(100)).status(PositionStatus.ACTIVE).build();
+        when(positionRepository.findById(10L)).thenReturn(Optional.of(p));
+        return p;
+    }
+
+    @Test
+    @DisplayName("markSlExitDue keeps the first breach time")
+    void markSlExitDue_keepsFirstBreach() {
+        Position p = slPosition();
+        java.time.LocalDateTime first = java.time.LocalDateTime.of(2026, 12, 16, 15, 25);
+        p.setSlExitDueAt(first);
+
+        db.markSlExitDue(10L, first.plusHours(18));
+
+        assertThat(p.getSlExitDueAt()).isEqualTo(first);
+        verify(positionRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("an order ending part-filled reduces the quantity and carries its P&L, in one write")
+    void recordSlExitPartialFill_carriesPnl() {
+        Position p = slPosition();
+
+        db.endSlExitOrder(10L, OrderStatus.CANCELLED, null, 3, BigDecimal.valueOf(90));
+
+        assertThat(p.getQuantity()).isEqualTo(1);
+        assertThat(p.getRealisedPnl()).isEqualByComparingTo("-30");
+    }
+
+    @Test
+    @DisplayName("completeSlExit closes as CLOSED_SL and marks the sell order filled")
+    void completeSlExit_closesAndFillsOrder() {
+        Position p = slPosition();
+        p.setSlExitOrderId("SL1");
+        Order order = Order.builder().zerodhaOrderId("SL1").status(OrderStatus.PENDING).build();
+        when(orderRepository.findFirstByZerodhaOrderId("SL1")).thenReturn(Optional.of(order));
+
+        db.completeSlExit(10L, BigDecimal.valueOf(91), BigDecimal.valueOf(-36), false);
+
+        assertThat(p.getStatus()).isEqualTo(PositionStatus.CLOSED_SL);
+        assertThat(p.getExitPrice()).isEqualByComparingTo("91");
+        assertThat(p.getSlExitOrderId()).isNull();
+        assertThat(order.getStatus()).isEqualTo(OrderStatus.FILLED);
+    }
+
+    @Test
+    @DisplayName("endSlExitOrder frees the position for a new sell and records why the old one ended")
+    void endSlExitOrder_clearsAndRecords() {
+        Position p = slPosition();
+        p.setSlExitOrderId("SL1");
+        Order order = Order.builder().zerodhaOrderId("SL1").status(OrderStatus.PENDING).build();
+        when(orderRepository.findFirstByZerodhaOrderId("SL1")).thenReturn(Optional.of(order));
+
+        db.endSlExitOrder(10L, OrderStatus.REJECTED, "RMS: blocked", 0, null);
+
+        assertThat(p.getSlExitOrderId()).isNull();
+        assertThat(order.getStatus()).isEqualTo(OrderStatus.REJECTED);
+        assertThat(order.getStatusMessage()).isEqualTo("RMS: blocked");
+    }
+
     // ── getCandidateSignals ──────────────────────────────────────────────────
 
     private List<Signal> sheetAndInstagramSignals() {

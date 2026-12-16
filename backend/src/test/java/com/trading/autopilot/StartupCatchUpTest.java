@@ -93,29 +93,99 @@ class StartupCatchUpTest {
     }
 
     @Test
-    @DisplayName("restart at 15:40 after a missed 15:32: daily SL check runs (weekly too on Friday)")
+    @DisplayName("restart at 15:27 after a missed 15:25: daily SL check runs (weekly too on Friday)")
+    void missedPreCloseStopLoss() {
+        ranToday("instagram-auto-add");
+
+        at(18, 15, 27, true).catchUp();
+
+        verify(portfolio).checkDailyStopLoss();
+        verify(portfolio).checkWeeklyStopLoss();
+        verify(portfolio, never()).checkClosingStopLoss();
+    }
+
+    @Test
+    @DisplayName("restart at 15:40 after a missed 15:32: the close check runs and marks breaches due for 09:15")
     void missedClosingStopLoss() {
         ranToday("instagram-auto-add");
 
         at(18, 15, 40, true).catchUp();
 
-        verify(portfolio).checkDailyStopLoss();
-        verify(portfolio).checkWeeklyStopLoss();
+        verify(portfolio).checkClosingStopLoss();
+        verify(portfolio, never()).checkDailyStopLoss();
         verify(portfolio, never()).runCoreLoop();
     }
 
     @Test
-    @DisplayName("SL checks that already ran today are not repeated; none on a Wednesday's weekly")
+    @DisplayName("the close check is still caught up in the evening (LTP stays at the close)")
+    void closingStopLossCaughtUpInEvening() {
+        ranToday("instagram-auto-add");
+
+        at(16, 21, 0, true).catchUp();
+
+        verify(portfolio).checkClosingStopLoss();
+    }
+
+    @Test
+    @DisplayName("SL checks that already ran today are not repeated")
     void stopLossAlreadyRan() {
         ranToday("instagram-auto-add");
-        ranToday("sl-daily");
+        ranToday("sl-close");
 
         at(16, 15, 40, true).catchUp();
 
+        verify(portfolio, never()).checkClosingStopLoss();
         verify(portfolio, never()).checkDailyStopLoss();
         verify(portfolio, never()).checkWeeklyStopLoss();
     }
 
+    @Test
+    @DisplayName("during market hours, stop-loss exits left due before the restart are driven on")
+    void marketHours_drivesStopLossExits() {
+        ranToday("instagram-auto-add");
+
+        at(16, 11, 7, true).catchUp();
+
+        verify(portfolio).processStopLossExits();
+    }
+
+    @Test
+    @DisplayName("restart at 11:20 after a missed 11:16 hourly check: it runs")
+    void missedHourlyStopLoss() {
+        ranToday("instagram-auto-add");
+
+        at(16, 11, 20, true).catchUp();
+
+        verify(portfolio).checkHourlyStopLoss();
+    }
+
+    @Test
+    @DisplayName("hourly check not caught up once it ran, or 15+ min after the candle close")
+    void hourlyStopLossNotCaughtUp() {
+        ranToday("instagram-auto-add");
+
+        at(16, 11, 40, true).catchUp();
+        verify(portfolio, never()).checkHourlyStopLoss();
+
+        ranToday("sl-hourly");
+        at(16, 11, 20, true).catchUp();
+        verify(portfolio, never()).checkHourlyStopLoss();
+    }
+
+    @Test
+    @DisplayName("missedHourlyClose: only 10:16–15:16 closes, within 15 minutes")
+    void missedHourlyCloseWindow() {
+        org.assertj.core.api.Assertions.assertThat(StartupCatchUp.missedHourlyClose(
+                ZonedDateTime.of(2026, 12, 16, 9, 30, 0, 0, IST))).isEmpty();
+        org.assertj.core.api.Assertions.assertThat(StartupCatchUp.missedHourlyClose(
+                ZonedDateTime.of(2026, 12, 16, 10, 16, 0, 0, IST)))
+                .contains(java.time.LocalDateTime.of(2026, 12, 16, 10, 16));
+        org.assertj.core.api.Assertions.assertThat(StartupCatchUp.missedHourlyClose(
+                ZonedDateTime.of(2026, 12, 16, 15, 29, 0, 0, IST)))
+                .contains(java.time.LocalDateTime.of(2026, 12, 16, 15, 16));
+        org.assertj.core.api.Assertions.assertThat(StartupCatchUp.missedHourlyClose(
+                ZonedDateTime.of(2026, 12, 16, 12, 31, 0, 0, IST))).isEmpty();
+    }
     @Test
     @DisplayName("missed 02:30 Instagram auto-add runs after a later startup; weekend and evening: nothing else")
     void missedInstagram() {

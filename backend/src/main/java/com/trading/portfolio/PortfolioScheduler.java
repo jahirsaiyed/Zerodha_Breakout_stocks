@@ -8,13 +8,16 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
+
 /**
  * Drives the portfolio engine on a schedule.
  *
  * <ul>
  *   <li>Core loop — every 15 min during market hours</li>
  *   <li>Fill check — every 5 min during market hours</li>
- *   <li>GTT reconcile — every 30 min during market hours</li>
+ *   <li>GTT reconcile — every 30 min during market hours, then missing target GTTs are re-placed</li>
+ *   <li>Closing-basis stop-loss checks — hourly at :16, daily/weekly at 15:25, close check at 15:32</li>
+ *   <li>Stop-loss exits — every 5 min during market hours, until each sell is confirmed</li>
  *   <li>Unmanaged detection — once per day at market open</li>
  * </ul>
  *
@@ -28,9 +31,14 @@ public class PortfolioScheduler {
     /** Shared with the daily summary's Autopilot block, which compares recorded runs with these. */
     public static final String CORE_LOOP_CRON = "0 0/15 9-15 * * MON-FRI";
     public static final String FILL_CHECK_CRON = "0 0/5 9-15 * * MON-FRI";
-
+    public static final String SL_HOURLY_CRON = "0 16 10-15 * * MON-FRI";
+    public static final String SL_DAILY_CRON = "0 25 15 * * MON-FRI";
+    public static final String SL_WEEKLY_CRON = "0 25 15 * * MON-FRI"; // runs only on the week's last trading day
+    public static final String SL_CLOSE_CRON = "0 32 15 * * MON-FRI";
 
     private final PortfolioEngine engine;
+    private final StopLossExitService slExits;
+    private final TargetGttRepair targetRepair;
     private final MarketHours marketHours;
 
     /**
@@ -76,6 +84,7 @@ public class PortfolioScheduler {
     public void reconcileGttExits() {
         log.debug("Scheduler: reconcileGttExits triggered");
         engine.reconcileGttExits();
+        targetRepair.repairMissingTargets();
     }
 
     /** Detect unmanaged positions — once at 09:20 IST, Mon–Fri */
@@ -87,34 +96,67 @@ public class PortfolioScheduler {
     }
 
     /**
-     * Closing-basis SL check — HOURLY: runs at :02 of each market hour (09:02–15:02 IST).
-     * LTP at 2 min past the hour approximates the just-closed hourly candle close.
+     * Closing-basis SL check — HOURLY: one minute after each NSE hourly candle closes
+     * (candles run 09:15–10:15, 10:15–11:15 …, so the checks fire 10:16–15:16 IST). Skipped on holidays.
      */
     @RecordedJob("sl-hourly")
-    @Scheduled(cron = "0 2 9-15 * * MON-FRI", zone = "Asia/Kolkata")
+    @Scheduled(cron = SL_HOURLY_CRON, zone = "Asia/Kolkata")
     public void checkHourlyStopLoss() {
+        if (!marketHours.isTradingDayNow()) return;
         log.debug("Scheduler: checkHourlyStopLoss triggered");
-        engine.checkClosingBasisStopLoss(StopLossBasis.HOURLY);
+        slExits.checkBasis(StopLossBasis.HOURLY);
     }
 
     /**
-     * Closing-basis SL check — DAILY: runs at 15:32 IST Mon–Fri (after market close).
-     * LTP at this time equals the day's closing price.
+     * Closing-basis SL check — DAILY: 15:25 IST, while the market is still open, so a breached
+     * position is sold the same day; the LTP five minutes before the close stands in for the close.
+     * Skipped on holidays (there is no new candle).
      */
     @RecordedJob("sl-daily")
-    @Scheduled(cron = "0 32 15 * * MON-FRI", zone = "Asia/Kolkata")
+    @Scheduled(cron = SL_DAILY_CRON, zone = "Asia/Kolkata")
     public void checkDailyStopLoss() {
+        if (!marketHours.isTradingDayNow()) return;
         log.debug("Scheduler: checkDailyStopLoss triggered");
-        engine.checkClosingBasisStopLoss(StopLossBasis.DAILY);
+        slExits.checkBasis(StopLossBasis.DAILY);
     }
 
     /**
-     * Closing-basis SL check — WEEKLY: runs at 15:32 IST on Fridays (after weekly close).
+     * Closing-basis SL check — WEEKLY: 15:25 IST on the week's last trading day (Friday, or earlier when
+     * Friday is a holiday), same reasoning as the daily check.
      */
     @RecordedJob("sl-weekly")
-    @Scheduled(cron = "0 32 15 * * FRI", zone = "Asia/Kolkata")
+    @Scheduled(cron = SL_WEEKLY_CRON, zone = "Asia/Kolkata")
     public void checkWeeklyStopLoss() {
+        if (!MarketHours.isLastTradingDayOfWeek(marketHours.now().toLocalDate())) return;
         log.debug("Scheduler: checkWeeklyStopLoss triggered");
-        engine.checkClosingBasisStopLoss(StopLossBasis.WEEKLY);
+        slExits.checkBasis(StopLossBasis.WEEKLY);
+    }
+
+    /**
+     * Closing-basis SL check on the actual close — 15:32 IST, after the market shuts: a daily (and on the
+     * week's last trading day, weekly) position that closed below its stop but wasn't caught at 15:25 is
+     * marked SL due and sold from 09:15 the next trading day. Skipped on holidays.
+     */
+    @RecordedJob("sl-close")
+    @Scheduled(cron = SL_CLOSE_CRON, zone = "Asia/Kolkata")
+    public void checkClosingStopLoss() {
+        if (!marketHours.isTradingDayNow()) return;
+        log.debug("Scheduler: checkClosingStopLoss triggered");
+        slExits.checkBasis(StopLossBasis.DAILY);
+        if (MarketHours.isLastTradingDayOfWeek(marketHours.now().toLocalDate())) {
+            slExits.checkBasis(StopLossBasis.WEEKLY);
+        }
+    }
+    /**
+     * Stop-loss exits — every 5 min while the market is open: places, follows, re-prices and retries
+     * the sell of each SL-due position until Zerodha confirms it. The 09:15 tick sells breaches found
+     * after the previous close.
+     */
+    @RecordedJob("sl-exits")
+    @Scheduled(cron = FILL_CHECK_CRON, zone = "Asia/Kolkata")
+    public void processStopLossExits() {
+        if (!marketHours.isOpenNow()) return;
+        log.debug("Scheduler: processStopLossExits triggered");
+        slExits.processDueExits();
     }
 }

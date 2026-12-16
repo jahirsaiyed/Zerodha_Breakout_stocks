@@ -310,6 +310,26 @@ public class ZerodhaApiClient {
         return executeWithRetry(() -> parseTodaysExternalSells(get("/orders"), symbol));
     }
 
+    /**
+     * Ids of today's orders tagged exactly {@code tag} that are still working or have filled — i.e. not
+     * cancelled or rejected. Lets a caller find an order it placed but failed to record (timeout, crash).
+     */
+    public List<String> getTodaysLiveOrFilledOrderIds(String tag) {
+        return executeWithRetry(() -> parseLiveOrFilledOrderIds(get("/orders"), tag));
+    }
+
+    static List<String> parseLiveOrFilledOrderIds(JsonNode orders, String tag) {
+        List<String> ids = new ArrayList<>();
+        if (!orders.isArray()) return ids;
+        for (JsonNode o : orders) {
+            if (!tag.equals(o.path("tag").asText(""))) continue;
+            BrokerOrderStatus status = mapOrderStatus(o.path("status").asText(""));
+            if (status == BrokerOrderStatus.CANCELLED || status == BrokerOrderStatus.REJECTED) continue;
+            ids.add(o.path("order_id").asText());
+        }
+        return ids;
+    }
+
     static Map<String, Integer> parseCncDayNet(JsonNode positionsData) {
         Map<String, Integer> result = new HashMap<>();
         JsonNode net = positionsData.path("net");
@@ -522,7 +542,7 @@ public class ZerodhaApiClient {
 
     // ── Utilities ────────────────────────────────────────────────────────────
 
-    private BrokerOrderStatus mapOrderStatus(String status) {
+    private static BrokerOrderStatus mapOrderStatus(String status) {
         return switch (status.toUpperCase()) {
             case "COMPLETE"  -> BrokerOrderStatus.COMPLETE;
             case "CANCELLED" -> BrokerOrderStatus.CANCELLED;

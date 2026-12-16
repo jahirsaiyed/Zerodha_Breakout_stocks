@@ -32,6 +32,20 @@ public interface PositionRepository extends JpaRepository<Position, Long> {
     @Query("SELECT p FROM Position p LEFT JOIN FETCH p.signal s WHERE p.status = 'ACTIVE' AND s.closingBasis = :basis")
     List<Position> findActiveBySignalClosingBasis(@Param("basis") StopLossBasis basis);
 
+    /** ACTIVE positions whose closing-basis stop-loss was breached and still need selling. */
+    List<Position> findByStatusAndSlExitDueAtIsNotNull(PositionStatus status);
+
+    List<Position> findByUserIdAndStatusAndSlExitDueAtIsNotNull(Long userId, PositionStatus status);
+
+    /**
+     * ACTIVE positions that should have a target GTT but don't (placement failed at fill time, or a
+     * re-placement failed). Excludes positions past a partial target (breakeven SL set — the remainder
+     * is meant to run without a target) and positions being sold on a stop-loss.
+     */
+    @Query("SELECT p FROM Position p JOIN FETCH p.signal s WHERE p.status = 'ACTIVE' AND p.gttOrderId IS NULL "
+            + "AND p.breakevenSl IS NULL AND p.slExitDueAt IS NULL AND s.target IS NOT NULL")
+    List<Position> findActiveMissingTarget();
+
     /**
      * Atomic conditional update: only applies if the position's quantity still matches
      * {@code expectedQuantity} at write time. Returns the number of rows updated (0 or 1) so the
