@@ -366,6 +366,36 @@ public class PortfolioDbService {
         });
     }
 
+    /**
+     * Replaces an estimated exit price (recorded from LTP when a position sold in Kite had no sell order
+     * to read) with the real one: recomputes realised P&L, fixes the recorded exit order and clears the
+     * flag. Only the owner's closed positions whose exit is still marked estimated.
+     */
+    @Transactional
+    public Position correctEstimatedExitPrice(Long userId, Long positionId, BigDecimal exitPrice) {
+        Position pos = positionRepository.findById(positionId)
+                .filter(p -> p.getUser() != null && userId.equals(p.getUser().getId()))
+                .orElseThrow(() -> new IllegalArgumentException("Position not found: " + positionId));
+        if (!pos.isExitPriceEstimated() || pos.getStatus() != PositionStatus.CLOSED_MANUAL) {
+            throw new IllegalArgumentException("Only an estimated exit price can be corrected.");
+        }
+        BigDecimal pnl = exitPrice.subtract(pos.getAvgEntryPrice())
+                .multiply(BigDecimal.valueOf(pos.getQuantity()))
+                .setScale(2, java.math.RoundingMode.HALF_UP);
+        pos.setExitPrice(exitPrice);
+        pos.setRealisedPnl(pnl);
+        pos.setExitPriceEstimated(false);
+        positionRepository.save(pos);
+        orderRepository.findByPositionId(positionId).stream()
+                .filter(o -> o.getType() == OrderType.EXIT_MANUAL && o.getOrderKind() == OrderKind.MANUAL)
+                .max(java.util.Comparator.comparing(Order::getId))
+                .ifPresent(o -> {
+                    o.setPrice(exitPrice);
+                    orderRepository.save(o);
+                });
+        return pos;
+    }
+
     @Transactional(readOnly = true)
     public Optional<Order> getEntryOrder(Long positionId) {
         return orderRepository.findFirstByPositionIdAndType(positionId, OrderType.ENTRY);
