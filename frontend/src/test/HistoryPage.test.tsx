@@ -7,7 +7,7 @@ import api from '../lib/api'
 import type { Position } from '../lib/types'
 import { HISTORY_COLUMNS_STORAGE_KEY } from '../lib/historyColumns'
 
-vi.mock('../lib/api', () => ({ default: { get: vi.fn(), post: vi.fn(), put: vi.fn(), delete: vi.fn() } }))
+vi.mock('../lib/api', () => ({ default: { get: vi.fn(), post: vi.fn(), put: vi.fn(), delete: vi.fn(), patch: vi.fn() } }))
 
 function closed(overrides: Partial<Position>): Position {
   return {
@@ -102,5 +102,33 @@ describe('HistoryPage', () => {
     expect(click).toHaveBeenCalledTimes(1)
     expect(revokeUrl).toHaveBeenCalledWith('blob:x')
     click.mockRestore()
+  })
+
+  it('marks an estimated exit and lets the owner enter the real sell price', async () => {
+    const user = userEvent.setup()
+    ;(api.get as ReturnType<typeof vi.fn>).mockResolvedValue({ data: [
+      closed({ id: 7, symbol: 'ITC', status: 'CLOSED_MANUAL', exitPrice: 110, realisedPnl: 100, exitPriceEstimated: true }),
+    ] })
+    ;(api.patch as ReturnType<typeof vi.fn>).mockResolvedValue({ data: {} })
+
+    renderWithAuth(<HistoryPage />, { user: REGULAR_USER })
+    expect(await screen.findByTitle('Estimated — open to correct')).toHaveTextContent('≈')
+    await user.click(screen.getByText('ITC'))
+
+    const drawer = screen.getByRole('dialog', { name: 'ITC details' })
+    expect(drawer).toHaveTextContent('Exit price estimated')
+    const save = screen.getByRole('button', { name: 'Save price' })
+    expect(save).toBeDisabled()
+    await user.type(screen.getByLabelText('Actual sell price'), '105.5')
+    await user.click(save)
+
+    expect(api.patch).toHaveBeenCalledWith('/portfolio/positions/7/exit-price', { exitPrice: 105.5 })
+  })
+
+  it('shows no editor for a normal exit', async () => {
+    renderWithAuth(<HistoryPage />, { user: REGULAR_USER })
+    await userEvent.click(await screen.findByText('TCS'))
+
+    expect(screen.queryByRole('button', { name: 'Save price' })).not.toBeInTheDocument()
   })
 })

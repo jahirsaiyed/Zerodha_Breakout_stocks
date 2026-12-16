@@ -26,7 +26,8 @@ public record PositionResponse(
         BigDecimal signalTarget,
         BigDecimal breakevenSl,
         BigDecimal exitPrice,
-        SignalSource signalSource
+        SignalSource signalSource,
+        boolean exitPriceEstimated
 ) {
     public static PositionResponse from(Position pos) {
         var signal = pos.getSignal();
@@ -48,7 +49,8 @@ public record PositionResponse(
                 signal != null ? signal.getTarget() : null,
                 pos.getBreakevenSl(),
                 pos.getExitPrice(),
-                signal != null ? signal.getSource() : null
+                signal != null ? signal.getSource() : null,
+                pos.isExitPriceEstimated()
         );
     }
 }

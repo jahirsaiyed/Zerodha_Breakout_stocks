@@ -31,6 +31,7 @@ public class AutopilotCommands {
     private final SignalSkipService skipService;
     private final PositionRepository positionRepository;
     private final PortfolioEngine engine;
+    private final com.trading.portfolio.ignored.IgnoredHoldingService ignoredHoldings;
 
     public String skip(Long userId, String arg) {
         Optional<Long> id = parseId(arg);
@@ -49,6 +50,26 @@ public class AutopilotCommands {
         if (id.isEmpty()) return "Usage: /unskip <signal #number>";
         skipService.unskip(userId, id.get());
         return "Autopilot may trade signal #" + id.get() + " for you again.";
+    }
+
+    public String ignore(Long userId, String arg) {
+        if (arg == null || arg.isBlank()) return "Usage: /ignore <SYMBOL> — e.g. /ignore INFY";
+        try {
+            String symbol = ignoredHoldings.ignore(userId, arg);
+            return "OK — no more unmanaged-holding alerts for " + symbol + ". Undo: /unignore " + symbol;
+        } catch (IllegalArgumentException e) {
+            return e.getMessage() + ".";
+        }
+    }
+
+    public String unignore(Long userId, String arg) {
+        if (arg == null || arg.isBlank()) return "Usage: /unignore <SYMBOL>";
+        try {
+            String symbol = ignoredHoldings.unignore(userId, arg);
+            return "Alerts for " + symbol + " are back on.";
+        } catch (IllegalArgumentException e) {
+            return e.getMessage() + ".";
+        }
     }
 
     public String cancel(Long userId, String arg) {

@@ -60,6 +60,7 @@ public class PortfolioEngine {
     private final LivePriceService livePriceService;
     private final UserTradeLock tradeLock;
     private final com.trading.autopilot.EntryGrace entryGrace;
+    private final com.trading.portfolio.ignored.IgnoredHoldingService ignoredHoldings;
 
     // ── Core loop ────────────────────────────────────────────────────────────
 
@@ -821,9 +822,11 @@ public class PortfolioEngine {
             try {
                 BrokerAdapter broker = brokerAdapterFactory.forUser(config);
                 Set<String> systemSymbols = db.getOccupiedSymbols(config.getUser().getId());
+                Set<String> ignored = ignoredHoldings.symbols(config.getUser().getId()); // kept outside the app
 
                 broker.getHoldings().stream()
                         .filter(h -> !systemSymbols.contains(h.symbol()))
+                        .filter(h -> !ignored.contains(h.symbol()))
                         .forEach(h -> {
                             events.publishEvent(new UnmanagedPositionEvent(
                                     config.getUser().getId(), h.symbol(), h.quantity(), h.lastPrice()));

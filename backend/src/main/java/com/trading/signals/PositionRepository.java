@@ -16,6 +16,9 @@ public interface PositionRepository extends JpaRepository<Position, Long> {
     List<Position> findByUserIdAndStatusIn(Long userId, List<PositionStatus> statuses);
     List<Position> findByStatus(PositionStatus status);
     long countByUserIdAndStatusIn(Long userId, List<PositionStatus> statuses);
+
+    long countByUserIdAndEntrySourceAndOpenedAtAfter(Long userId, com.trading.signals.EntrySource entrySource,
+                                                     LocalDateTime after);
     boolean existsBySignalIdAndStatusIn(Long signalId, List<PositionStatus> statuses);
     boolean existsByUserIdAndSignalIdAndStatusIn(Long userId, Long signalId, List<PositionStatus> statuses);
     List<Position> findByUserIdAndStatusInAndClosedAtAfter(Long userId, List<PositionStatus> statuses, LocalDateTime after);

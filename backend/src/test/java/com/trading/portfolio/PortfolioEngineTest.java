@@ -46,6 +46,7 @@ class PortfolioEngineTest {
     @Spy  private UserTradeLock tradeLock = new UserTradeLock();
     @Spy  private com.trading.autopilot.EntryGrace entryGrace = new com.trading.autopilot.EntryGrace(3, java.time.Clock.systemDefaultZone());
 
+    @Mock private com.trading.portfolio.ignored.IgnoredHoldingService ignoredHoldings;
     @InjectMocks
     private PortfolioEngine engine;
 
@@ -1886,5 +1887,27 @@ class PortfolioEngineTest {
         engine.runCoreLoopForUserId(1L);
 
         verify(tradeLock).tryRun(eq(1L), any(), any());
+    }
+
+    @Test
+    @DisplayName("detectUnmanagedPositions alerts on untracked holdings except the user's ignored ones")
+    void detectUnmanaged_skipsIgnored() {
+        userConfig.setZerodhaConnected(true);
+        when(db.getConnectedUsers()).thenReturn(List.of(userConfig));
+        when(brokerAdapterFactory.forUser(userConfig)).thenReturn(broker);
+        when(db.getOccupiedSymbols(1L)).thenReturn(new java.util.HashSet<>(Set.of("TCS")));
+        when(ignoredHoldings.symbols(1L)).thenReturn(Set.of("ITC"));
+        when(broker.getHoldings()).thenReturn(List.of(
+                new com.trading.broker.Holding("TCS", 5, BigDecimal.TEN, BigDecimal.TEN),
+                new com.trading.broker.Holding("ITC", 100, BigDecimal.TEN, BigDecimal.TEN),
+                new com.trading.broker.Holding("HDFC", 10, BigDecimal.TEN, BigDecimal.TEN)));
+
+        engine.detectUnmanagedPositions();
+
+        ArgumentCaptor<Object> published = ArgumentCaptor.forClass(Object.class);
+        verify(events).publishEvent(published.capture());
+        assertThat(published.getAllValues()).singleElement()
+                .isInstanceOf(com.trading.portfolio.events.UnmanagedPositionEvent.class)
+                .extracting("symbol").isEqualTo("HDFC");
     }
 }
