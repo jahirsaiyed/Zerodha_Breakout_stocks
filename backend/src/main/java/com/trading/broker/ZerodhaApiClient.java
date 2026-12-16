@@ -294,6 +294,49 @@ public class ZerodhaApiClient {
         });
     }
 
+    /**
+     * Today's net quantity per symbol for delivery (CNC) positions only — negative when holdings
+     * were sold today. Intraday (MIS/NRML) rows are excluded: they don't change delivery holdings.
+     */
+    public Map<String, Integer> getCncDayNetQuantities() {
+        return executeWithRetry(() -> parseCncDayNet(get("/portfolio/positions")));
+    }
+
+    /** Quantity-weighted average price of today's filled CNC sells of {@code symbol}; empty if none. */
+    public Optional<BigDecimal> getTodaysSellAvgPrice(String symbol) {
+        return executeWithRetry(() -> parseTodaysSellAvg(get("/orders"), symbol));
+    }
+
+    static Map<String, Integer> parseCncDayNet(JsonNode positionsData) {
+        Map<String, Integer> result = new HashMap<>();
+        JsonNode net = positionsData.path("net");
+        if (!net.isArray()) return result;
+        for (JsonNode p : net) {
+            if (!"CNC".equalsIgnoreCase(p.path("product").asText())) continue;
+            result.merge(p.path("tradingsymbol").asText(), p.path("quantity").asInt(), Integer::sum);
+        }
+        return result;
+    }
+
+    static Optional<BigDecimal> parseTodaysSellAvg(JsonNode orders, String symbol) {
+        if (!orders.isArray()) return Optional.empty();
+        BigDecimal value = BigDecimal.ZERO;
+        long qty = 0;
+        for (JsonNode o : orders) {
+            int filled = o.path("filled_quantity").asInt(0);
+            if (filled <= 0
+                    || !symbol.equalsIgnoreCase(o.path("tradingsymbol").asText())
+                    || !"SELL".equalsIgnoreCase(o.path("transaction_type").asText())
+                    || !"CNC".equalsIgnoreCase(o.path("product").asText())) {
+                continue;
+            }
+            value = value.add(new BigDecimal(o.path("average_price").asText("0")).multiply(BigDecimal.valueOf(filled)));
+            qty += filled;
+        }
+        if (qty == 0) return Optional.empty();
+        return Optional.of(value.divide(BigDecimal.valueOf(qty), 2, java.math.RoundingMode.HALF_UP));
+    }
+
     public BigDecimal getAvailableMargin() {
         return executeWithRetry(() -> {
             JsonNode data = get("/user/margins/equity");

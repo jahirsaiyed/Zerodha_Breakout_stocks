@@ -79,6 +79,15 @@ public interface BrokerAdapter {
     List<Holding> getDayPositions();
 
     /** Returns available cash margin for the equity segment. */
+    /**
+     * Today's net delivery (CNC) quantity per symbol — negative when shares were sold today.
+     * Added to {@link #getHoldings()} quantities to get what the account holds right now.
+     */
+    Map<String, Integer> getCncDayNetQuantities();
+
+    /** Quantity-weighted average price of today's filled delivery sells of {@code symbol}; empty if none today. */
+    java.util.Optional<BigDecimal> getTodaysSellAvgPrice(String symbol);
+
     BigDecimal getAvailableMargin();
 
     /**
