@@ -26,6 +26,7 @@ class SignalServiceTest {
     @Mock PositionRepository positionRepository;
     @Mock SignalSyncLogRepository syncLogRepository;
     @Mock InstrumentCacheService instrumentCacheService;
+    @Mock org.springframework.context.ApplicationEventPublisher events;
 
     private SignalService signalService;
 
@@ -34,7 +35,7 @@ class SignalServiceTest {
         // Instrument cache returns true by default (fail-open — all symbols valid)
         lenient().when(instrumentCacheService.isValidNseSymbol(any())).thenReturn(true);
         signalService = new SignalService(signalRepository, positionRepository,
-                syncLogRepository, instrumentCacheService);
+                syncLogRepository, instrumentCacheService, events);
     }
 
     // --- create ---
@@ -58,6 +59,7 @@ class SignalServiceTest {
         assertThat(result.symbol()).isEqualTo("RELIANCE");
         assertThat(result.riskRewardRatio()).isEqualByComparingTo("2.0000");
         verify(signalRepository).save(any(Signal.class));
+        verify(events).publishEvent(new com.trading.signals.events.SignalCreatedEvent(1L, "RELIANCE", com.trading.signals.events.SignalCreatedEvent.Reason.ADDED));
     }
 
     @Test
@@ -103,6 +105,24 @@ class SignalServiceTest {
         assertThat(signal.getEntryPrice()).isEqualByComparingTo("105");
         assertThat(signal.getNotes()).isEqualTo("updated");
         verify(signalRepository).save(signal);
+        verify(events).publishEvent(new com.trading.signals.events.SignalCreatedEvent(1L, "TCS", com.trading.signals.events.SignalCreatedEvent.Reason.PRICES_CHANGED));
+    }
+
+    @Test
+    @DisplayName("update: notes-only edit does not publish a signal event (grace not restarted)")
+    void update_notesOnly_noEvent() {
+        Signal signal = Signal.builder()
+                .id(1L).symbol("TCS")
+                .entryPrice(new BigDecimal("100")).stopLoss(new BigDecimal("90"))
+                .target(new BigDecimal("120")).riskRewardRatio(new BigDecimal("2.0000"))
+                .status(SignalStatus.ACTIVE).source(SignalSource.MANUAL).build();
+        when(signalRepository.findById(1L)).thenReturn(Optional.of(signal));
+        when(positionRepository.existsBySignalIdAndStatusIn(eq(1L), any())).thenReturn(false);
+        when(signalRepository.save(any())).thenReturn(signal);
+
+        signalService.update(1L, new UpdateSignalRequest(new BigDecimal("100.00"), null, null, null, "note"));
+
+        verify(events, never()).publishEvent(any());
     }
 
     @Test
