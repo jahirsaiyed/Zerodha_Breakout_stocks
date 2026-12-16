@@ -19,6 +19,8 @@ public class SignalSkipService {
     public Signal skip(Long userId, Long signalId) {
         Signal signal = signalRepository.findById(signalId)
                 .filter(s -> s.getStatus() == SignalStatus.ACTIVE)
+                .filter(s -> s.isVisibleTo(userId)) // personal signals aren't auto-traded; others mustn't see them
+                .filter(s -> !s.isPersonal())
                 .orElseThrow(() -> new IllegalArgumentException("No active signal #" + signalId));
         skipRepository.insertIfAbsent(userId, signalId); // atomic: app + Telegram at once is fine
         return signal;

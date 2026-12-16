@@ -62,4 +62,16 @@ class SignalSkipServiceTest {
         when(skipRepository.findSignalIdsByUserId(1L)).thenReturn(Set.of(45L, 46L));
         assertThat(service.skippedSignalIds(1L)).containsExactlyInAnyOrder(45L, 46L);
     }
+
+    @Test
+    @DisplayName("skip refuses a personal signal (another user's or your own) without revealing it")
+    void skip_personal_refused() {
+        Signal theirs = Signal.builder().id(50L).symbol("WIPRO").status(SignalStatus.ACTIVE).ownerUserId(2L).build();
+        when(signalRepository.findById(50L)).thenReturn(Optional.of(theirs));
+
+        assertThatThrownBy(() -> service.skip(1L, 50L))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("No active signal #50");
+        verify(skipRepository, never()).insertIfAbsent(anyLong(), anyLong());
+    }
 }

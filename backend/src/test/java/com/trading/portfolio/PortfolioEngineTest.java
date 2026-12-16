@@ -1501,6 +1501,18 @@ class PortfolioEngineTest {
     }
 
     @Test
+    @DisplayName("order preview refuses another user's personal signal as if it didn't exist")
+    void preview_otherUsersPersonalSignal_notFound() {
+        Signal signal = buildSignal(1L, "RELIANCE", 2400, 2300, 2600);
+        signal.setOwnerUserId(99L);
+        when(db.getSignalById(1L)).thenReturn(Optional.of(signal));
+
+        assertThatThrownBy(() -> engine.previewOrderForSignal(userConfig, 1L))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("Signal not found");
+    }
+
+    @Test
     @DisplayName("placeOrder refuses another user's personal signal as if it didn't exist")
     void placeOrder_otherUsersPersonalSignal_notFound() {
         Signal signal = buildSignal(1L, "RELIANCE", 2400, 2300, 2600);

@@ -47,6 +47,19 @@ class BulkOrderServiceTest {
     }
 
     @Test
+    @DisplayName("another user's personal signal is reported without its symbol")
+    void placeOrders_otherUsersPersonalSignal_noSymbolLeak() {
+        when(db.getSignalById(9L)).thenReturn(Optional.of(
+                Signal.builder().id(9L).symbol("SECRET").ownerUserId(2L).build()));
+        when(engine.placeOrderForSignal(config, 9L)).thenThrow(new IllegalArgumentException("Signal not found: 9"));
+
+        BulkSignalResult result = bulkOrderService.placeOrders(config, List.of(9L));
+
+        assertThat(result.results()).hasSize(1);
+        assertThat(result.results().get(0).symbol()).isNull();
+    }
+
+    @Test
     @DisplayName("places orders in the order given and reports each outcome")
     void placeOrders_inOrder() {
         signals(3L, "TCS", 1L, "INFY", 2L, "WIPRO");

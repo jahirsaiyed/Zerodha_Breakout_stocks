@@ -214,6 +214,7 @@ public class PortfolioEngine {
         Long userId = config.getUser().getId();
 
         Signal signal = db.getSignalById(signalId)
+                .filter(s -> s.isVisibleTo(userId)) // another user's personal signal doesn't exist for you
                 .orElseThrow(() -> new IllegalArgumentException("Signal not found: " + signalId));
 
         if (signal.getStatus() != SignalStatus.ACTIVE) {
