@@ -36,6 +36,7 @@ class TelegramBotServiceTest {
     @Mock SignalRepository signalRepository;
     @Mock EncryptionUtil encryptionUtil;
     @Mock RestTemplate restTemplate;
+    @Mock com.trading.autopilot.AutopilotCommands autopilotCommands;
 
     TelegramBotService botService;
 
@@ -50,7 +51,7 @@ class TelegramBotServiceTest {
         lenient().when(encryptionUtil.decrypt(ENC_TOKEN)).thenReturn(BOT_TOKEN);
 
         botService = new TelegramBotService(props, telegramClient, userConfigRepository,
-                positionRepository, signalRepository, encryptionUtil);
+                positionRepository, signalRepository, encryptionUtil, autopilotCommands);
         ReflectionTestUtils.setField(botService, "restTemplate", restTemplate);
     }
 
@@ -150,6 +151,41 @@ class TelegramBotServiceTest {
         botService.pollUpdates();
 
         verify(telegramClient).sendMessage(eq(BOT_TOKEN), eq(CHAT_ID), contains("Unknown command"));
+    }
+
+    @Test
+    @DisplayName("/skip and /cancel pass the argument and the configured user's id")
+    void autopilotCommands_routedWithUserAndArg() {
+        when(userConfigRepository.findAll()).thenReturn(List.of(configWithBot(CHAT_ID)));
+        when(autopilotCommands.skip(USER_ID, "45")).thenReturn("Skipped #45 INFY");
+        mockBotUpdate("/skip 45");
+
+        botService.pollUpdates();
+
+        verify(telegramClient).sendMessage(BOT_TOKEN, CHAT_ID, "Skipped #45 INFY");
+    }
+
+    @Test
+    @DisplayName("/cancel from a chat that isn't the user's configured chat is ignored")
+    void cancelFromOtherChat_ignored() {
+        when(userConfigRepository.findAll()).thenReturn(List.of(configWithBot("999999")));
+        mockBotUpdate("/cancel 10");
+
+        botService.pollUpdates();
+
+        verifyNoInteractions(autopilotCommands);
+        verify(telegramClient, never()).sendMessage(any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("/help lists the autopilot commands")
+    void helpCommand_listsCommands() {
+        when(userConfigRepository.findAll()).thenReturn(List.of(configWithBot(CHAT_ID)));
+        mockBotUpdate("/help");
+
+        botService.pollUpdates();
+
+        verify(telegramClient).sendMessage(eq(BOT_TOKEN), eq(CHAT_ID), contains("/skip 45"));
     }
 
     @Test

@@ -190,7 +190,8 @@ public class PortfolioEngine {
         try {
             String orderId = broker.placeLimitOrder(signal.getSymbol(), qty, signal.getEntryPrice(), tag);
             db.recordEntryOrder(positionId, config, signal, orderId, qty);
-            events.publishEvent(new OrderPlacedEvent(positionId, signal.getSymbol(), orderId));
+            events.publishEvent(new OrderPlacedEvent(positionId, signal.getSymbol(), orderId, qty,
+                    signal.getEntryPrice(), signal.getStopLoss(), signal.getTarget(), signal.getSource()));
             log.info("[TRADE] order placed: pos={} orderId={} symbol={} qty={} price={}",
                     positionId, orderId, signal.getSymbol(), qty, signal.getEntryPrice());
             return positionId;
