@@ -4,7 +4,10 @@ import com.trading.signals.dto.CreateSignalRequest;
 import com.trading.signals.dto.SignalResponse;
 import com.trading.signals.dto.SyncLogResponse;
 import com.trading.signals.dto.UpdateSignalRequest;
+import com.trading.signals.events.SignalCreatedEvent;
+import com.trading.signals.events.SignalCreatedEvent.Reason;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -25,6 +28,7 @@ public class SignalService {
     private final PositionRepository positionRepository;
     private final SignalSyncLogRepository syncLogRepository;
     private final InstrumentCacheService instrumentCacheService;
+    private final ApplicationEventPublisher events;
 
     @Transactional(readOnly = true)
     public List<Signal> findActiveSignals() {
@@ -68,7 +72,9 @@ public class SignalService {
                 .closingBasis(req.closingBasis())
                 .notes(req.notes())
                 .build();
-        return SignalResponse.from(signalRepository.save(signal));
+        Signal saved = signalRepository.save(signal);
+        events.publishEvent(new SignalCreatedEvent(saved.getId(), saved.getSymbol(), Reason.ADDED));
+        return SignalResponse.from(saved);
     }
 
     @Transactional
@@ -81,6 +87,9 @@ public class SignalService {
         BigDecimal target      = req.target()       != null ? req.target()      : signal.getTarget();
 
         validatePrices(entryPrice, stopLoss, target);
+        boolean pricesChanged = entryPrice.compareTo(signal.getEntryPrice()) != 0
+                || stopLoss.compareTo(signal.getStopLoss()) != 0
+                || target.compareTo(signal.getTarget()) != 0;
 
         signal.setEntryPrice(entryPrice);
         signal.setStopLoss(stopLoss);
@@ -92,7 +101,11 @@ public class SignalService {
         if (req.notes() != null) {
             signal.setNotes(req.notes());
         }
-        return SignalResponse.from(signalRepository.save(signal));
+        Signal saved = signalRepository.save(signal);
+        if (pricesChanged) {
+            events.publishEvent(new SignalCreatedEvent(saved.getId(), saved.getSymbol(), Reason.PRICES_CHANGED));
+        }
+        return SignalResponse.from(saved);
     }
 
     @Transactional

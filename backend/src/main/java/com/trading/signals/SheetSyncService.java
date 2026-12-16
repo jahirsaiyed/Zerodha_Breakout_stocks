@@ -1,6 +1,9 @@
 package com.trading.signals;
 
+import com.trading.signals.events.SignalCreatedEvent;
+import com.trading.signals.events.SignalCreatedEvent.Reason;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -34,6 +37,7 @@ public class SheetSyncService {
     private final SignalRepository signalRepository;
     private final PositionRepository positionRepository;
     private final SignalSyncLogRepository syncLogRepository;
+    private final ApplicationEventPublisher events;
 
     @Transactional
     public SyncResult sync() {
@@ -59,7 +63,8 @@ public class SheetSyncService {
             Signal existing = dbMap.get(row.sourceRef());
             if (existing == null) {
                 // New signal
-                signalRepository.save(buildSignal(row));
+                Signal created = signalRepository.save(buildSignal(row));
+                events.publishEvent(new SignalCreatedEvent(created.getId(), created.getSymbol(), Reason.ADDED));
                 added++;
                 log.info("[SHEET] added: {}", row.sourceRef());
             } else {
@@ -77,6 +82,8 @@ public class SheetSyncService {
                     } else {
                         applyUpdate(existing, row);
                         signalRepository.save(existing);
+                        events.publishEvent(new SignalCreatedEvent(
+                                existing.getId(), existing.getSymbol(), Reason.PRICES_CHANGED));
                         modified++;
                         log.info("[SHEET] modified: {}", row.sourceRef());
                     }

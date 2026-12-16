@@ -36,7 +36,8 @@ const SIGNAL: Signal = {
 
 const QUOTE: SignalQuote = { signalId: 1, rank: 1, ltp: 2550, diffFromEntryPct: 2.0 }
 
-function mockApiResponses(overrides?: { signals?: Signal[]; quotes?: SignalQuote[]; positions?: Position[] }) {
+function mockApiResponses(overrides?: { signals?: Signal[]; quotes?: SignalQuote[]; positions?: Position[]; skips?: number[] }) {
+  const skips = overrides?.skips ?? []
   const signals = overrides?.signals ?? [SIGNAL]
   const quotes = overrides?.quotes ?? [QUOTE]
   const positions = overrides?.positions ?? []
@@ -44,6 +45,7 @@ function mockApiResponses(overrides?: { signals?: Signal[]; quotes?: SignalQuote
     if (url === '/signals') return Promise.resolve({ data: { data: signals } })
     if (url === '/signals/quotes') return Promise.resolve({ data: { data: quotes } })
     if (url === '/portfolio/positions') return Promise.resolve({ data: positions })
+    if (url === '/signals/skips') return Promise.resolve({ data: { data: skips } })
     return Promise.reject(new Error(`Unexpected GET ${url}`))
   })
 }
@@ -313,5 +315,30 @@ describe('SignalsPage', () => {
 
       expect(await screen.findByText('select at most 100 signals at a time')).toBeInTheDocument()
     })
+  })
+
+  it('skips auto-trade for a signal from its drawer', async () => {
+    mockApiResponses()
+    ;(api.post as ReturnType<typeof vi.fn>).mockResolvedValue({ data: { data: null } })
+    renderSignals()
+
+    await waitFor(() => expect(screen.getByText('RELIANCE')).toBeInTheDocument())
+    await userEvent.click(screen.getByText('RELIANCE'))
+    await userEvent.click(await screen.findByRole('button', { name: 'Skip auto-trade' }))
+
+    expect(api.post).toHaveBeenCalledWith('/signals/1/skip')
+  })
+
+  it('shows a skipped signal as Skipped and lets the user allow auto-trade again', async () => {
+    mockApiResponses({ skips: [1] })
+    ;(api.delete as ReturnType<typeof vi.fn>).mockResolvedValue({ data: { data: null } })
+    renderSignals()
+
+    await waitFor(() => expect(screen.getByText('Skipped')).toBeInTheDocument())
+    await userEvent.click(screen.getByText('RELIANCE'))
+    expect(await screen.findByText('Auto-trade skipped')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Allow auto-trade' }))
+
+    expect(api.delete).toHaveBeenCalledWith('/signals/1/skip')
   })
 })

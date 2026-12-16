@@ -27,10 +27,7 @@ public class PortfolioEventListener {
     @Async
     @EventListener
     public void onOrderPlaced(OrderPlacedEvent event) {
-        String msg = "Order placed\n"
-                + "Symbol: " + event.symbol() + "\n"
-                + "Order: " + event.zerodhaOrderId();
-        notifications.notifyForPosition(event.positionId(), msg);
+        notifications.notifyForPosition(event.positionId(), orderPlacedMessage(event));
     }
 
     @Async
@@ -114,5 +111,34 @@ public class PortfolioEventListener {
 
     private static String format(BigDecimal value) {
         return value == null ? "N/A" : value.setScale(2, RoundingMode.HALF_UP).toPlainString();
+    }
+
+    static String orderPlacedMessage(OrderPlacedEvent e) {
+        StringBuilder sb = new StringBuilder("Order placed: ").append(e.symbol()).append('\n')
+                .append("Qty ").append(e.quantity()).append(" @ limit ₹").append(plain(e.limitPrice()));
+        if (e.limitPrice() != null) {
+            sb.append(" (≈ ₹").append(plain(e.limitPrice().multiply(java.math.BigDecimal.valueOf(e.quantity()))
+                    .setScale(0, java.math.RoundingMode.HALF_UP))).append(')');
+        }
+        return sb.append('\n')
+                .append("SL ₹").append(plain(e.stopLoss()))
+                .append(" · Target ₹").append(plain(e.target()))
+                .append(" · Source: ").append(sourceLabel(e.source())).append('\n')
+                .append("Order: ").append(e.zerodhaOrderId()).append('\n')
+                .append("Reply /cancel ").append(e.positionId()).append(" to cancel it while it's unfilled.")
+                .toString();
+    }
+
+    private static String plain(java.math.BigDecimal v) {
+        return v == null ? "–" : v.stripTrailingZeros().toPlainString();
+    }
+
+    private static String sourceLabel(com.trading.signals.SignalSource source) {
+        if (source == null) return "Manual";
+        return switch (source) {
+            case GOOGLE_SHEET -> "Sheet";
+            case INSTAGRAM -> "Instagram";
+            case MANUAL -> "Manual";
+        };
     }
 }
