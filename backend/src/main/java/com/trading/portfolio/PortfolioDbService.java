@@ -39,6 +39,7 @@ public class PortfolioDbService {
     private final SignalRepository signalRepository;
     private final PositionRepository positionRepository;
     private final OrderRepository orderRepository;
+    private final com.trading.signals.SignalSkipRepository signalSkipRepository;
 
     @Transactional(readOnly = true)
     public List<UserConfig> getConnectedUsers() {
@@ -63,7 +64,9 @@ public class PortfolioDbService {
 
     @Transactional(readOnly = true)
     public List<Signal> getCandidateSignals(Long userId, Set<String> occupiedSymbols, boolean includeInstagram) {
+        Set<Long> skipped = signalSkipRepository.findSignalIdsByUserId(userId);
         return signalRepository.findByStatus(SignalStatus.ACTIVE).stream()
+                .filter(s -> !skipped.contains(s.getId()))
                 .filter(s -> includeInstagram || s.getSource() != SignalSource.INSTAGRAM)
                 .filter(s -> !occupiedSymbols.contains(s.getSymbol()))
                 .filter(s -> !positionRepository.existsByUserIdAndSignalIdAndStatusIn(
