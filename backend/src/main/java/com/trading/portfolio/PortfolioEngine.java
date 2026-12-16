@@ -596,9 +596,12 @@ public class PortfolioEngine {
             db.getUserConfigByUserId(entry.getKey()).ifPresent(config -> {
                 try {
                     BrokerAdapter broker = brokerAdapterFactory.forUser(config);
-                    for (Position pos : entry.getValue()) {
-                        reconcileGtt(pos, broker);
-                    }
+                    boolean ran = tradeLock.tryRun(entry.getKey(), SCHEDULED_LOCK_WAIT, () -> {
+                        for (Position pos : entry.getValue()) {
+                            reconcileGtt(pos, broker);
+                        }
+                    });
+                    if (!ran) log.info("[GTT] user={} skipped — another run holds the lock", entry.getKey());
                 } catch (BrokerTokenException e) {
                     log.warn("[GTT] user={} skipped — token expired", entry.getKey());
                 }
@@ -606,17 +609,24 @@ public class PortfolioEngine {
         }
     }
 
-    private void reconcileGtt(Position pos, BrokerAdapter broker) {
+    /** Outcome of checking one position's target GTT. */
+    enum GttCheck { NOT_TRIGGERED, TRIGGERED, UNKNOWN }
+
+    /**
+     * Checks the position's target GTT and books a triggered target (full or partial exit).
+     * Package-private so {@link HoldingsReconciler} can run it before comparing holdings.
+     */
+    GttCheck reconcileGtt(Position pos, BrokerAdapter broker) {
         log.info("[GTT] checking pos={} symbol={} gttId={}", pos.getId(), pos.getSymbol(), pos.getGttOrderId());
         GttStatusResult gttStatus;
         try {
             gttStatus = broker.getGttStatus(pos.getGttOrderId());
         } catch (BrokerNetworkException e) {
             log.warn("[GTT] could not fetch gttId={} for pos={}: {}", pos.getGttOrderId(), pos.getId(), e.getMessage());
-            return;
+            return GttCheck.UNKNOWN;
         }
 
-        if (!gttStatus.triggered()) return;
+        if (!gttStatus.triggered()) return GttCheck.NOT_TRIGGERED;
 
         BigDecimal fillPrice = gttStatus.filledPrice();
 
@@ -635,7 +645,7 @@ public class PortfolioEngine {
             db.closePosition(pos.getId(), PositionStatus.CLOSED_TARGET, pnl, fillPrice);
             events.publishEvent(new PositionClosedEvent(pos.getId(), pos.getSymbol(), PositionStatus.CLOSED_TARGET, pnl));
             log.info("[GTT] CLOSED_TARGET (full) pos={} symbol={} pnl={}", pos.getId(), pos.getSymbol(), pnl);
-            return;
+            return GttCheck.TRIGGERED;
         }
 
         // Partial exit: sold soldQty shares; keep remainder ACTIVE at breakeven SL.
@@ -645,6 +655,7 @@ public class PortfolioEngine {
                 pos.getId(), pos.getSymbol(), soldQty, remainingQty, fillPrice, breakevenSl));
         log.info("[GTT] PARTIAL_TARGET pos={} symbol={} sold={} remaining={} fillPrice={} breakevenSl={}",
                 pos.getId(), pos.getSymbol(), soldQty, remainingQty, fillPrice, breakevenSl);
+        return GttCheck.TRIGGERED;
     }
 
     // ── Closing-basis stop-loss check ─────────────────────────────────────────

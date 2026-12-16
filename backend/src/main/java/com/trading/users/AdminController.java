@@ -2,6 +2,7 @@ package com.trading.users;
 
 import com.trading.auth.reset.PasswordResetService;
 import com.trading.common.ApiResponse;
+import com.trading.portfolio.HoldingsReconciler;
 import com.trading.portfolio.PortfolioEngine;
 import com.trading.signals.InstrumentCacheService;
 import com.trading.signals.SignalSyncLog;
@@ -37,6 +38,7 @@ public class AdminController {
     private final InstrumentCacheService instrumentCacheService;
     private final PortfolioEngine portfolioEngine;
     private final PasswordResetService passwordResetService;
+    private final HoldingsReconciler holdingsReconciler;
 
     @GetMapping("/users")
     @Operation(summary = "List all users")
@@ -114,6 +116,13 @@ public class AdminController {
     @Operation(summary = "Manually trigger GTT exit reconciliation")
     public ResponseEntity<ApiResponse<Void>> reconcileGtt() {
         portfolioEngine.reconcileGttExits();
+        return ResponseEntity.ok(ApiResponse.success(null));
+    }
+
+    @PostMapping("/portfolio/reconcile-holdings")
+    @Operation(summary = "Manually trigger the holdings reconciler (positions sold directly in Kite)")
+    public ResponseEntity<ApiResponse<Void>> reconcileHoldings() {
+        holdingsReconciler.reconcileAll(false);
         return ResponseEntity.ok(ApiResponse.success(null));
     }
 }

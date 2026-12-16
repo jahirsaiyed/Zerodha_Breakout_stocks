@@ -39,6 +39,12 @@ app:
     from: ${MAIL_FROM:}
     from-name: ${MAIL_FROM_NAME:Breakout}
 
+autopilot:
+  holdings-reconcile:
+    # REPORT: only tell users what would be recorded for positions sold in Kite. APPLY: record it.
+    # Switch to APPLY once a week of REPORT messages has matched Kite (see README).
+    mode: ${AUTOPILOT_HOLDINGS_MODE:REPORT}
+
 # Optional Mailjet email for "forgot password" links (users with a Telegram bot get the link there instead).
 mailjet:
   api-key: ${MAILJET_API_KEY:}
