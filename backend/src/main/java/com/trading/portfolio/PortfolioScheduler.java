@@ -1,5 +1,6 @@
 package com.trading.portfolio;
 
+import com.trading.common.MarketHours;
 import com.trading.signals.StopLossBasis;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -24,17 +25,27 @@ import org.springframework.stereotype.Component;
 public class PortfolioScheduler {
 
     private final PortfolioEngine engine;
+    private final MarketHours marketHours;
 
-    /** Place new entry orders — every 15 min, 09:15–15:30 IST, Mon–Fri */
-    @Scheduled(cron = "0 15/15 9-15 * * MON-FRI", zone = "Asia/Kolkata")
+    /**
+     * Place new entry orders — every 15 min, 09:15–15:30 IST, Mon–Fri.
+     * The cron starts at :00 (a {@code 15/15} minute field would only fire at :15/:30/:45,
+     * leaving a 30-minute gap every hour); ticks outside market hours are skipped.
+     */
+    @Scheduled(cron = "0 0/15 9-15 * * MON-FRI", zone = "Asia/Kolkata")
     public void runCoreLoop() {
+        if (!marketHours.isOpenNow()) return;
         log.debug("Scheduler: runCoreLoop triggered");
         engine.runCoreLoop();
     }
 
-    /** Check order fills — every 5 min, 09:15–15:30 IST, Mon–Fri */
-    @Scheduled(cron = "0 15/5 9-15 * * MON-FRI", zone = "Asia/Kolkata")
+    /**
+     * Check order fills — every 5 min, 09:15–15:30 IST, Mon–Fri.
+     * Same reasoning as {@link #runCoreLoop()}: {@code 15/5} would leave a 20-minute gap every hour.
+     */
+    @Scheduled(cron = "0 0/5 9-15 * * MON-FRI", zone = "Asia/Kolkata")
     public void checkOrderFills() {
+        if (!marketHours.isOpenNow()) return;
         log.debug("Scheduler: checkOrderFills triggered");
         engine.checkOrderFills();
     }
