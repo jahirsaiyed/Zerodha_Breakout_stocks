@@ -73,19 +73,31 @@ public class ZerodhaQuickConnectService {
     }
 
     /**
-     * The user's current TOTP code, or empty if they stored no TOTP secret.
+     * What the page shows: the current TOTP code (null if no TOTP secret is stored) and whose app account
+     * the link is for, masked, so someone tricked into opening another person's link can see it isn't theirs.
+     */
+    public record TotpView(String code, String account) {}
+
+    /**
+     * The link user's current TOTP code and masked account name.
      *
      * @throws InvalidQuickConnectLinkException unknown, expired or long-used link, or inactive user
      */
     @Transactional(readOnly = true)
-    public Optional<String> currentTotp(String rawToken) {
+    public TotpView currentTotp(String rawToken) {
         LocalDateTime now = now();
         ZerodhaConnectToken token = find(rawToken)
                 .filter(t -> t.getExpiresAt().isAfter(now))
                 .filter(t -> t.getUsedAt() == null || t.getUsedAt().plusMinutes(TOTP_AFTER_USE_MINUTES).isAfter(now))
                 .orElseThrow(InvalidQuickConnectLinkException::new);
-        requireActive(token.getUserId());
-        return Optional.ofNullable(zerodhaAuthService.generateTotp(token.getUserId()));
+        User user = requireActive(token.getUserId());
+        return new TotpView(zerodhaAuthService.generateTotp(token.getUserId()), maskName(user.getName()));
+    }
+
+    /** "Jahir Saiyed" → "Ja***"; enough to recognise your own account, little for anyone else. */
+    static String maskName(String name) {
+        String trimmed = name == null ? "" : name.trim();
+        return trimmed.length() <= 2 ? "***" : trimmed.substring(0, 2) + "***";
     }
 
     /**
@@ -125,9 +137,10 @@ public class ZerodhaQuickConnectService {
         return tokens.findByTokenHash(sha256(rawToken.trim()));
     }
 
-    private void requireActive(Long userId) {
-        boolean active = users.findById(userId).map(User::getActive).map(Boolean.TRUE::equals).orElse(false);
-        if (!active) throw new InvalidQuickConnectLinkException();
+    private User requireActive(Long userId) {
+        return users.findById(userId)
+                .filter(u -> Boolean.TRUE.equals(u.getActive()))
+                .orElseThrow(InvalidQuickConnectLinkException::new);
     }
 
     private LocalDateTime now() {

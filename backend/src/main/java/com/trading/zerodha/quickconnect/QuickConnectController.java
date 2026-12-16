@@ -41,8 +41,10 @@ public class QuickConnectController {
     public ResponseEntity<ApiResponse<Map<String, String>>> totp(@RequestBody TotpRequest req) {
         try {
             String token = req == null ? null : req.token();
+            ZerodhaQuickConnectService.TotpView view = quickConnect.currentTotp(token);
             Map<String, String> body = new HashMap<>();
-            quickConnect.currentTotp(token).ifPresent(code -> body.put("code", code));
+            if (view.code() != null) body.put("code", view.code());
+            body.put("account", view.account());
             // SameSite=Strict: only sent back on same-site requests, i.e. the form on this page.
             ResponseCookie binding = ResponseCookie.from(BINDING_COOKIE, ZerodhaQuickConnectService.browserBinding(token))
                     .httpOnly(true).sameSite("Strict").path(COOKIE_PATH)

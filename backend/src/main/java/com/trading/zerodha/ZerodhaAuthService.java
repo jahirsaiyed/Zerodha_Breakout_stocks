@@ -122,7 +122,7 @@ public class ZerodhaAuthService {
         if (config.getZerodhaUserId() != null && !config.getZerodhaUserId().equals(kiteId)) {
             log.warn("[ZERODHA] userId={} refused: logged in as {} but connected account is different",
                     userId, session.maskedUserId());
-            throw new IllegalStateException("That Zerodha account isn't the one connected to your app account. "
+            throw new ZerodhaAccountMismatchException("That Zerodha account isn't the one connected to your app account. "
                     + "Disconnect in Settings first to switch accounts.");
         }
         userConfigRepository.findByZerodhaUserId(kiteId)
@@ -130,7 +130,7 @@ public class ZerodhaAuthService {
                 .ifPresent(other -> {
                     log.warn("[ZERODHA] userId={} refused: account {} is connected to another app user",
                             userId, session.maskedUserId());
-                    throw new IllegalStateException("That Zerodha account is connected to another app user.");
+                    throw new ZerodhaAccountMismatchException("That Zerodha account is connected to another app user.");
                 });
     }
 

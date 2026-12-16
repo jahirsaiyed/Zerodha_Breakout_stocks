@@ -101,6 +101,20 @@ class ZerodhaAuthControllerTest {
     }
 
     @Test
+    @DisplayName("callback refused for the wrong Zerodha account says so (reason=account_mismatch)")
+    void callback_accountMismatch_reason() throws Exception {
+        when(zerodhaProperties.getFrontendUrl()).thenReturn("http://localhost:5173");
+        doThrow(new ZerodhaAccountMismatchException("x")).when(zerodhaAuthService).complete(anyString(), anyString());
+
+        mockMvc.perform(get("/api/zerodha/callback")
+                        .param("status", "success")
+                        .param("request_token", "tok123")
+                        .cookie(new Cookie("zerodha_oauth_nonce", "nonce123")))
+                .andExpect(header().string("Location",
+                        "http://localhost:5173/settings?zerodha=error&reason=account_mismatch"));
+    }
+
+    @Test
     @DisplayName("quick-connect callback with a failed exchange lands on the quick-connect page's error state")
     void callback_quickConnect_failure() throws Exception {
         when(zerodhaProperties.getFrontendUrl()).thenReturn("http://localhost:5173");

@@ -110,6 +110,9 @@ public class ZerodhaAuthController {
             } else {
                 response.sendRedirect(landing + "?zerodha=connected");
             }
+        } catch (ZerodhaAccountMismatchException e) {
+            log.warn("Zerodha OAuth callback refused: {}", e.getMessage());
+            response.sendRedirect(landing + "?zerodha=error&reason=account_mismatch");
         } catch (Exception e) {
             log.error("Zerodha OAuth callback error: {}", e.getMessage(), e);
             response.sendRedirect(landing + "?zerodha=error&reason=token_exchange_failed");

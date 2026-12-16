@@ -73,6 +73,10 @@ const TABS: { id: Tab; label: string }[] = [
   { id: 'security',     label: 'Security' },
 ]
 
+const ACCOUNT_MISMATCH_TEXT =
+  "That Zerodha account isn't the one connected to your app account (or it's connected to another user). " +
+  'To switch accounts, press Disconnect first, then connect again.'
+
 export function SettingsPage() {
   const qc = useQueryClient()
   const isAdmin = useAuth().user?.role === 'ADMIN'
@@ -157,6 +161,8 @@ export function SettingsPage() {
         ? 'Connection timed out — please try again.'
         : reason === 'init_failed'
         ? 'Could not start Zerodha login. Contact the administrator.'
+        : reason === 'account_mismatch'
+        ? ACCOUNT_MISMATCH_TEXT
         : 'Zerodha connection failed. Please try again or contact the administrator.'
       setZerodhaMsg({ type: 'error', text })
       setSearchParams({}, { replace: true })

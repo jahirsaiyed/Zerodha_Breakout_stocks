@@ -35,7 +35,7 @@ function ExpiredNotice() {
 }
 
 /** Where the OAuth callback sends a quick-connect login back to (?zerodha=connected|error). */
-function OutcomeNotice({ connected }: { connected: boolean }) {
+function OutcomeNotice({ connected, reason }: { connected: boolean; reason: string | null }) {
   return (
     <AuthShell subtitle="Connect Zerodha"
       footer={connected ? undefined : <Link to="/settings" className={linkCls}>Open Settings</Link>}>
@@ -45,7 +45,10 @@ function OutcomeNotice({ connected }: { connected: boolean }) {
         </p>
       ) : (
         <p className="text-sm text-gray-700" role="alert">
-          Zerodha login didn't complete. Use the newest reminder link, or connect from Settings.
+          {reason === 'account_mismatch'
+            ? "That Zerodha account isn't the one connected to your app account (or it's connected to another user). " +
+              'To switch accounts, open Settings, press Disconnect, then connect again.'
+            : "Zerodha login didn't complete. Use the newest reminder link, or connect from Settings."}
         </p>
       )}
     </AuthShell>
@@ -75,7 +78,8 @@ export function QuickConnectPage() {
     queryKey: ['quick-connect-totp', token],
     queryFn: async () => {
       const res = await api.post('/zerodha/quick-connect/totp', { token })
-      return (res.data?.data?.code as string | undefined) ?? null
+      const data = res.data?.data ?? {}
+      return { code: (data.code as string | undefined) ?? null, account: (data.account as string | undefined) ?? null }
     },
     enabled: !!token && !expired && !outcome,
     retry: (count, error) => !isBadLink(error) && count < 2,
@@ -84,15 +88,18 @@ export function QuickConnectPage() {
     refetchInterval: () => (secondsLeftInStep(Date.now()) + 1) * 1000,
   })
 
-  useEffect(() => setCopied(false), [totp.data])
+  const code = totp.data?.code ?? null
+  useEffect(() => setCopied(false), [code])
 
-  if (outcome === 'connected' || outcome === 'error') return <OutcomeNotice connected={outcome === 'connected'} />
+  if (outcome === 'connected' || outcome === 'error') {
+    return <OutcomeNotice connected={outcome === 'connected'} reason={searchParams.get('reason')} />
+  }
   if (!token || expired || isBadLink(totp.error)) return <ExpiredNotice />
 
   const copy = async () => {
-    if (!totp.data) return
+    if (!code) return
     try {
-      await navigator.clipboard.writeText(totp.data)
+      await navigator.clipboard.writeText(code)
       setCopied(true)
     } catch {
       setCopied(false)
@@ -103,16 +110,22 @@ export function QuickConnectPage() {
     <AuthShell subtitle="Connect Zerodha"
       footer={<span className="text-gray-500">This link works once, within 30 minutes.</span>}>
       <div className="space-y-5 text-sm text-gray-700">
+        {totp.data?.account && (
+          <p className="rounded-md bg-gray-50 px-3 py-2 text-gray-600">
+            Connecting Zerodha for app account <strong className="text-gray-900">{totp.data.account}</strong>.
+            {' '}If that isn't you, close this page.
+          </p>
+        )}
         <section aria-labelledby="totp-heading" className="space-y-2">
           <h2 id="totp-heading" className="font-medium text-gray-900">1. Your TOTP code</h2>
           {totp.isPending ? (
             <p className="text-gray-400">Loading…</p>
           ) : totp.isError && totp.data === undefined ? (
             <p role="status">Couldn't load the code — check your connection. It retries automatically.</p>
-          ) : totp.data ? (
+          ) : code ? (
             <div className="flex items-center gap-3">
               <output aria-label="TOTP code" className="font-mono text-3xl tracking-[0.25em] text-gray-900">
-                {totp.data}
+                {code}
               </output>
               <button type="button" onClick={copy}
                 className="rounded-md border border-gray-300 px-3 py-1.5 text-xs font-medium hover:bg-gray-50">
@@ -128,10 +141,13 @@ export function QuickConnectPage() {
         <section aria-labelledby="login-heading" className="space-y-2">
           <h2 id="login-heading" className="font-medium text-gray-900">2. Log in to Kite</h2>
           <p className="text-gray-500">Enter your Zerodha password, then the code above. You'll come back here connected.</p>
-          <form method="POST" action="/api/zerodha/quick-connect/start" rel="noreferrer">
-            <input type="hidden" name="token" value={token} />
-            <button type="submit" className={authButtonCls}>Open Kite login</button>
-          </form>
+          {/* Only once the code has loaded: that call sets the browser cookie /start requires. */}
+          {totp.isSuccess && (
+            <form method="POST" action="/api/zerodha/quick-connect/start" rel="noreferrer">
+              <input type="hidden" name="token" value={token} />
+              <button type="submit" className={authButtonCls}>Open Kite login</button>
+            </form>
+          )}
         </section>
       </div>
     </AuthShell>

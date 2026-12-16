@@ -38,7 +38,7 @@ class ZerodhaQuickConnectServiceTest {
     void setUp() {
         Clock clock = Clock.fixed(NOW.atZone(ZoneId.of("UTC")).toInstant(), ZoneId.of("UTC"));
         service = new ZerodhaQuickConnectService(tokens, users, auth, "https://app.example.com/", clock);
-        when(users.findById(7L)).thenReturn(Optional.of(User.builder().id(7L).active(true).build()));
+        when(users.findById(7L)).thenReturn(Optional.of(User.builder().id(7L).name("Jahir Saiyed").active(true).build()));
     }
 
     private void stored(LocalDateTime expiresAt, LocalDateTime usedAt) {
@@ -68,7 +68,8 @@ class ZerodhaQuickConnectServiceTest {
         stored(NOW.plusMinutes(10), null);
         when(auth.generateTotp(7L)).thenReturn("123456");
 
-        assertThat(service.currentTotp(RAW)).contains("123456");
+        assertThat(service.currentTotp(RAW))
+                .isEqualTo(new ZerodhaQuickConnectService.TotpView("123456", "Ja***"));
         verify(tokens, never()).consume(anyString(), any());
     }
 
@@ -76,7 +77,7 @@ class ZerodhaQuickConnectServiceTest {
     @DisplayName("currentTotp: no TOTP secret stored → empty")
     void totp_noSecret_empty() {
         stored(NOW.plusMinutes(10), null);
-        assertThat(service.currentTotp(RAW)).isEmpty();
+        assertThat(service.currentTotp(RAW).code()).isNull();
     }
 
     @Test
@@ -84,7 +85,7 @@ class ZerodhaQuickConnectServiceTest {
     void totp_afterUse_window() {
         stored(NOW.plusMinutes(10), NOW.minusMinutes(9));
         when(auth.generateTotp(7L)).thenReturn("123456");
-        assertThat(service.currentTotp(RAW)).contains("123456");
+        assertThat(service.currentTotp(RAW).code()).isEqualTo("123456");
 
         stored(NOW.plusMinutes(10), NOW.minusMinutes(11));
         assertThatThrownBy(() -> service.currentTotp(RAW)).isInstanceOf(InvalidQuickConnectLinkException.class);
@@ -153,5 +154,13 @@ class ZerodhaQuickConnectServiceTest {
         assertThatThrownBy(() -> service.start(RAW)).isInstanceOf(InvalidQuickConnectLinkException.class);
         verify(tokens, never()).consume(anyString(), any());
         verify(auth, never()).initiate(anyLong());
+    }
+
+    @Test
+    @DisplayName("maskName shows only the first two letters")
+    void maskName() {
+        assertThat(ZerodhaQuickConnectService.maskName("Jahir Saiyed")).isEqualTo("Ja***");
+        assertThat(ZerodhaQuickConnectService.maskName(" Al ")).isEqualTo("***");
+        assertThat(ZerodhaQuickConnectService.maskName(null)).isEqualTo("***");
     }
 }

@@ -130,7 +130,7 @@ class ZerodhaAuthServiceTest {
         config.setZerodhaUserId("AB1234");
 
         assertThatThrownBy(() -> completeAs(config, "XY9999"))
-                .isInstanceOf(IllegalStateException.class)
+                .isInstanceOf(com.trading.zerodha.ZerodhaAccountMismatchException.class)
                 .hasMessageContaining("Disconnect in Settings first");
         assertThat(config.getZerodhaUserId()).isEqualTo("AB1234");
         verify(userConfigRepository, never()).save(any());
@@ -145,7 +145,7 @@ class ZerodhaAuthServiceTest {
         when(userConfigRepository.findByZerodhaUserId("XY9999")).thenReturn(Optional.of(other));
 
         assertThatThrownBy(() -> completeAs(baseConfig(), "XY9999"))
-                .isInstanceOf(IllegalStateException.class)
+                .isInstanceOf(com.trading.zerodha.ZerodhaAccountMismatchException.class)
                 .hasMessageContaining("another app user");
         verify(userConfigRepository, never()).save(any());
     }

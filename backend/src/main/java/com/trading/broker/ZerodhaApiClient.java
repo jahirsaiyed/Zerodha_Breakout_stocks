@@ -403,7 +403,9 @@ public class ZerodhaApiClient {
                 new HttpEntity<>(form, headers), JsonNode.class);
 
         JsonNode data = parseResponse(response);
-        return new KiteSession(data.path("access_token").asText(), data.path("user_id").asText(""));
+        // Kite client ids are upper case; normalise so the per-user account check compares like with like.
+        return new KiteSession(data.path("access_token").asText(),
+                data.path("user_id").asText("").trim().toUpperCase(java.util.Locale.ROOT));
     }
 
     // ── HTTP helpers ─────────────────────────────────────────────────────────

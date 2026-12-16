@@ -32,12 +32,13 @@ class QuickConnectControllerTest {
     @Test
     @DisplayName("POST /totp with a valid link returns the code, unauthenticated")
     void totp_ok() throws Exception {
-        when(quickConnect.currentTotp("tok")).thenReturn(Optional.of("123456"));
+        when(quickConnect.currentTotp("tok")).thenReturn(new ZerodhaQuickConnectService.TotpView("123456", "Ja***"));
 
         mockMvc.perform(post("/api/zerodha/quick-connect/totp")
                         .contentType(MediaType.APPLICATION_JSON).content("{\"token\":\"tok\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.code").value("123456"))
+                .andExpect(jsonPath("$.data.account").value("Ja***"))
                 .andExpect(header().string("Set-Cookie", org.hamcrest.Matchers.allOf(
                         org.hamcrest.Matchers.containsString("zerodha_qc_bind="
                                 + ZerodhaQuickConnectService.browserBinding("tok")),

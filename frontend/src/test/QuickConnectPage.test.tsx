@@ -58,11 +58,12 @@ describe('Quick connect page', () => {
   })
 
   it('shows the TOTP code for the link and a form that posts the token to start', async () => {
-    mockPost().mockResolvedValue({ data: { success: true, data: { code: '123456' } } })
+    mockPost().mockResolvedValue({ data: { success: true, data: { code: '123456', account: 'Ja***' } } })
 
     renderAt('/zerodha/quick-connect#t=abc')
 
     expect(await screen.findByLabelText('TOTP code')).toHaveTextContent('123456')
+    expect(screen.getByText('Ja***')).toBeInTheDocument()
     expect(mockPost()).toHaveBeenCalledWith('/zerodha/quick-connect/totp', { token: 'abc' })
     const button = screen.getByRole('button', { name: 'Open Kite login' })
     const form = button.closest('form')!
@@ -103,15 +104,22 @@ describe('Quick connect page', () => {
     expect(mockPost()).toHaveBeenCalledTimes(1) // a bad link isn't retried
   })
 
-  it('a network error or busy server is not "expired": login stays available', async () => {
+  it('a network error or busy server is not "expired"; login waits until the code loads', async () => {
     mockPost().mockRejectedValue(httpError(429))
 
     renderAt('/zerodha/quick-connect#t=abc')
 
     expect(await screen.findByText(/Couldn't load the code/, {}, { timeout: 6000 })).toBeInTheDocument()
     expect(screen.queryByText('This link has expired')).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Open Kite login' })).toBeInTheDocument()
+    // the code call sets the cookie /start needs, so the button only appears once it succeeds
+    expect(screen.queryByRole('button', { name: 'Open Kite login' })).not.toBeInTheDocument()
   }, 10_000)
+
+  it('wrong Zerodha account: tells the user to Disconnect first', async () => {
+    renderAt('/zerodha/quick-connect?zerodha=error&reason=account_mismatch')
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('press Disconnect')
+  })
 
   it('?error=expired (bounced back from start) and a missing token show the notice without calling the API', async () => {
     renderAt('/zerodha/quick-connect?error=expired')
