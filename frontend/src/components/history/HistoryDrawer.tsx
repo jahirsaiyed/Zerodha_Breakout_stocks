@@ -5,6 +5,7 @@ import { Badge, statusLabel, statusVariant } from '../Badge'
 import { LevelsPanel, SideDrawer } from '../ui/SideDrawer'
 import { RiskLadder } from '../ui/RiskLadder'
 import { LEVEL_TONE } from '../ui/styles'
+import { EstimatedExitEditor } from './EstimatedExitEditor'
 
 const fmtDate = (iso: string | null) => iso ? new Date(iso).toLocaleDateString('en-IN') : '—'
 
@@ -21,6 +22,7 @@ export function HistoryDrawer({ row, onClose }: { row: HistoryRow; onClose: () =
         <Badge label={statusLabel(pos.status)} variant={statusVariant(pos.status)} />
         {pos.entrySource === 'MANUAL' && <Badge label="Manual entry" variant="yellow" />}
         {pos.breakevenSl != null && <Badge label="Stop moved to breakeven" variant="yellow" />}
+        {pos.exitPriceEstimated && <Badge label="Exit price estimated" variant="yellow" />}
       </div>
 
       <LevelsPanel levels={[
@@ -51,7 +53,10 @@ export function HistoryDrawer({ row, onClose }: { row: HistoryRow; onClose: () =
         </div>
         <div>
           <dt className="text-xs text-gray-400">Exit price</dt>
-          <dd className="mt-0.5 font-mono">{fmtLevel(pos.exitPrice)}</dd>
+          <dd className="mt-0.5 font-mono">
+            {pos.exitPriceEstimated && pos.exitPrice != null && <span title="Estimated">≈ </span>}
+            {fmtLevel(pos.exitPrice)}
+          </dd>
         </div>
         <div>
           <dt className="text-xs text-gray-400">R multiple</dt>
@@ -64,6 +69,7 @@ export function HistoryDrawer({ row, onClose }: { row: HistoryRow; onClose: () =
           <dd className="mt-0.5 font-mono">{fmtLevel(pos.signalEntryPrice)}</dd>
         </div>
       </dl>
+      {pos.exitPriceEstimated && <EstimatedExitEditor positionId={pos.id} onSaved={onClose} />}
       {pos.status === 'CANCELLED' && (
         <p className="mt-4 text-sm text-gray-500">The entry order never filled, so no shares were bought.</p>
       )}

@@ -25,7 +25,7 @@ export const CHAPTERS: Chapter[] = [
     title: 'Getting started', summary: 'Sign in, connect Telegram and Zerodha, and pick safe settings.' },
   { slug: 'daily-login', part: 'Get started', minutes: 2, Body: DailyLogin,
     title: 'The daily morning login', summary: 'Why Zerodha needs you every trading morning, and what happens if you forget.' },
-  { slug: 'signals', part: 'Use the app', minutes: 3, Body: Signals,
+  { slug: 'signals', part: 'Use the app', minutes: 5, Body: Signals,
     title: 'Signals', summary: 'Where ideas come from, how they are ranked, and the actions on each row.' },
   { slug: 'instagram', part: 'Use the app', minutes: 3, Body: Instagram,
     title: 'Instagram signals', summary: 'Import Breakout Desk setups, add them to signals, and automate it.' },

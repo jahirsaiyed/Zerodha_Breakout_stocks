@@ -22,6 +22,7 @@ class AutopilotCommandsTest {
     @Mock SignalSkipService skipService;
     @Mock PositionRepository positionRepository;
     @Mock PortfolioEngine engine;
+    @Mock com.trading.portfolio.ignored.IgnoredHoldingService ignoredHoldings;
     @InjectMocks AutopilotCommands commands;
 
     private static Position position(long id, long userId, PositionStatus status) {
@@ -86,5 +87,25 @@ class AutopilotCommandsTest {
         doThrow(new RuntimeException("boom")).when(engine).cancelPendingPosition(1L, 11L);
         when(positionRepository.findById(11L)).thenReturn(Optional.of(position(11, 1, PositionStatus.PENDING_ENTRY)));
         assertThat(commands.cancel(1L, "11")).contains("Couldn't cancel #11 — check the Orders page");
+    }
+
+    @Test
+    @DisplayName("/ignore adds the symbol and explains how to undo; bad input gets usage or the reason")
+    void ignore_replies() {
+        when(ignoredHoldings.ignore(1L, "infy")).thenReturn("INFY");
+        when(ignoredHoldings.ignore(1L, "bad sym")).thenThrow(new IllegalArgumentException("Not a valid stock symbol"));
+
+        assertThat(commands.ignore(1L, "infy")).contains("INFY").contains("/unignore INFY");
+        assertThat(commands.ignore(1L, " ")).startsWith("Usage: /ignore");
+        assertThat(commands.ignore(1L, "bad sym")).isEqualTo("Not a valid stock symbol.");
+    }
+
+    @Test
+    @DisplayName("/unignore turns alerts back on")
+    void unignore_replies() {
+        when(ignoredHoldings.unignore(1L, "INFY")).thenReturn("INFY");
+
+        assertThat(commands.unignore(1L, "INFY")).contains("back on");
+        assertThat(commands.unignore(1L, null)).startsWith("Usage: /unignore");
     }
 }

@@ -166,6 +166,19 @@ public class PortfolioController {
     }
 
     /**
+     * PATCH /api/portfolio/positions/{id}/exit-price
+     * Corrects an exit the holdings check recorded at an estimated price (no Kite sell order to read).
+     */
+    @PatchMapping("/positions/{id}/exit-price")
+    public ResponseEntity<PositionResponse> correctExitPrice(
+            @PathVariable Long id,
+            @RequestBody @Valid RecordExitRequest req,
+            Authentication auth) {
+        return ResponseEntity.ok(PositionResponse.from(
+                db.correctEstimatedExitPrice(resolveUserId(auth), id, req.exitPrice())));
+    }
+
+    /**
      * POST /api/portfolio/positions/{id}/add-quantity
      * Places a live market buy order to add to an ACTIVE position owned by the caller.
      */

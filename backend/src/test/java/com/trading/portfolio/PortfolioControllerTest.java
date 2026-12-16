@@ -144,6 +144,35 @@ class PortfolioControllerTest {
 
     @Test
     @WithMockUser(username = "user@example.com")
+    @DisplayName("PATCH /positions/{id}/exit-price corrects an estimated exit for the caller")
+    void correctExitPrice_ok() throws Exception {
+        when(db.getUserIdByEmail("user@example.com")).thenReturn(1L);
+        Position fixed = buildPosition();
+        fixed.setId(10L);
+        fixed.setStatus(PositionStatus.CLOSED_MANUAL);
+        fixed.setExitPrice(new BigDecimal("2450.00"));
+        when(db.correctEstimatedExitPrice(1L, 10L, new BigDecimal("2450.00"))).thenReturn(fixed);
+
+        mockMvc.perform(patch("/api/portfolio/positions/10/exit-price")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"exitPrice\":2450.00}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.exitPrice").value(2450.00))
+                .andExpect(jsonPath("$.exitPriceEstimated").value(false));
+    }
+
+    @Test
+    @WithMockUser(username = "user@example.com")
+    @DisplayName("PATCH /positions/{id}/exit-price: zero or missing price is a 400")
+    void correctExitPrice_invalid() throws Exception {
+        mockMvc.perform(patch("/api/portfolio/positions/10/exit-price")
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"exitPrice\":0}"))
+                .andExpect(status().isBadRequest());
+        verify(db, never()).correctEstimatedExitPrice(any(), any(), any());
+    }
+
+    @Test
+    @WithMockUser(username = "user@example.com")
     @DisplayName("POST /api/portfolio/positions/{id}/record-exit returns 400 for non-existent position")
     void recordExit_positionNotFound_returns400() throws Exception {
         when(db.getUserIdByEmail("user@example.com")).thenReturn(1L);

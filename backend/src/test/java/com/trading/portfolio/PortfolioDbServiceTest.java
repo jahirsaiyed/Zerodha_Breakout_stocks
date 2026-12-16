@@ -22,6 +22,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.never;
 
 @ExtendWith(MockitoExtension.class)
 class PortfolioDbServiceTest {
@@ -162,5 +163,50 @@ class PortfolioDbServiceTest {
         assertThat(pos.getStatus()).isEqualTo(PositionStatus.CANCELLED);
         assertThat(entry.getStatus()).isEqualTo(OrderStatus.CANCELLED);
         assertThat(entry.getStatusMessage()).isEqualTo("Insufficient funds");
+    }
+
+    private Position estimatedExit(long ownerId) {
+        return Position.builder().id(9L).symbol("INFY").quantity(10)
+                .avgEntryPrice(new BigDecimal("100")).exitPrice(new BigDecimal("110"))
+                .realisedPnl(new BigDecimal("100.00")).status(PositionStatus.CLOSED_MANUAL)
+                .exitPriceEstimated(true)
+                .user(com.trading.users.User.builder().id(ownerId).build()).build();
+    }
+
+    @Test
+    @DisplayName("correctEstimatedExitPrice recomputes P&L, fixes the exit order and clears the flag")
+    void correctEstimatedExitPrice_ok() {
+        Position pos = estimatedExit(1L);
+        when(positionRepository.findById(9L)).thenReturn(Optional.of(pos));
+        com.trading.signals.Order entry = com.trading.signals.Order.builder().id(1L)
+                .type(com.trading.signals.OrderType.ENTRY).price(new BigDecimal("100")).build();
+        com.trading.signals.Order exit = com.trading.signals.Order.builder().id(2L)
+                .type(com.trading.signals.OrderType.EXIT_MANUAL).orderKind(com.trading.signals.OrderKind.MANUAL)
+                .price(new BigDecimal("110")).build();
+        when(orderRepository.findByPositionId(9L)).thenReturn(List.of(entry, exit));
+
+        Position result = db.correctEstimatedExitPrice(1L, 9L, new BigDecimal("95.50"));
+
+        assertThat(result.getExitPrice()).isEqualByComparingTo("95.50");
+        assertThat(result.getRealisedPnl()).isEqualByComparingTo("-45.00");
+        assertThat(result.isExitPriceEstimated()).isFalse();
+        assertThat(exit.getPrice()).isEqualByComparingTo("95.50");
+        assertThat(entry.getPrice()).isEqualByComparingTo("100");
+        verify(orderRepository).save(exit);
+    }
+
+    @Test
+    @DisplayName("correctEstimatedExitPrice refuses another user's position and an exit that wasn't estimated")
+    void correctEstimatedExitPrice_refusals() {
+        when(positionRepository.findById(9L)).thenReturn(Optional.of(estimatedExit(2L)));
+        assertThatThrownBy(() -> db.correctEstimatedExitPrice(1L, 9L, BigDecimal.ONE))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("not found");
+
+        Position real = estimatedExit(1L);
+        real.setExitPriceEstimated(false);
+        when(positionRepository.findById(9L)).thenReturn(Optional.of(real));
+        assertThatThrownBy(() -> db.correctEstimatedExitPrice(1L, 9L, BigDecimal.ONE))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("estimated");
+        verify(positionRepository, never()).save(any());
     }
 }

@@ -14,7 +14,7 @@ export function Signals() {
         <DataTable head={['Source', 'How it arrives']} rows={[
           ['Google Sheet', <>The shared signal sheet syncs every 15 minutes in market hours and at 4:00 PM. Click <Ui>Sync Now</Ui> to pull it immediately.</>],
           ['Instagram', <>Setups read from Instagram charts by Breakout Desk and imported on the Instagram page (see <GuideLink to="instagram">Instagram signals</GuideLink>).</>],
-          ['Manual', <>Click <Ui>+ Add Signal</Ui> and enter symbol, entry, stop loss, target, SL basis and notes.</>],
+          ['Manual', <>An admin clicks <Ui>+ Add Signal</Ui> and enters symbol, entry, stop loss, target, SL basis and notes.</>],
         ]} />
       </Section>
 
@@ -36,13 +36,34 @@ export function Signals() {
         <DataTable head={['Button', 'What it does', 'Needs Zerodha?']} rows={[
           ['Trade', 'Shows a preview (quantity, cost, risk) and places a buy order now.', 'Yes'],
           ['Record Manual', 'Records a trade you already made in Kite. No order is sent.', 'No'],
-          ['Edit', 'Change entry, stop, target or notes (until a position is opened).', 'No'],
-          ['Cancel', 'Retire the signal so it is never traded.', 'No'],
+          ['Skip auto-trade', "Autopilot won't trade this signal for you (others are unaffected). Undo with Allow auto-trade. You can still Trade it yourself.", 'No'],
+          ['Edit (admins)', 'Change entry, stop, target or notes (until a position is opened).', 'No'],
+          ['Cancel (admins)', 'Retire the signal so it is never traded.', 'No'],
         ]} />
         <Callout title="Shared list">
-          Signals and Instagram setups are a <B>shared list</B> that every user of this Breakout installation sees.
-          Your positions, orders, history and settings are <B>private to you</B>. Don't put personal information in
-          signal notes.
+          Signals and Instagram setups are a <B>shared list</B> that every user of this Breakout installation sees, and
+          only admins can add, edit, cancel or sync them. When you record a Kite trade for a stock with no signal, the
+          signal created for it is <B>personal</B>: only you see it, and it is never auto-traded. Your positions,
+          orders, history and settings are <B>private to you</B>. Don't put personal information in signal notes.
+        </Callout>
+      </Section>
+
+      <Section id="autopilot" title="How autopilot trades signals">
+        <P>With Zerodha connected and trading not paused, Breakout places entries for you. You don't need to press
+          {' '}<Ui>Trade</Ui>.</P>
+        <Steps items={[
+          <>A signal is added, or its entry, stop or target changes. Telegram tells you it is <B>queued</B>, with its number.</>,
+          <>For <B>3 minutes</B> nothing happens. That's your chance to reply <code>/skip 45</code> (or use
+            {' '}<Ui>Skip auto-trade</Ui>) if you don't want it.</>,
+          <>Then the normal trade run checks it: free slots, sizing, margin, and that you haven't already traded and
+            closed this signal. If it passes, a buy order is placed and Telegram shows the quantity, price, capital,
+            stop, target and <code>/cancel</code> number.</>,
+          <>Signals added overnight are listed at 9:05 AM and placed after the 9:15 AM open.</>,
+        ]} />
+        <Callout title="Entries can fill below the entry price" tone="warn">
+          Entries are limit buys at the signal's entry price, so if the stock is already trading below it the order
+          fills at once. That's intended. The 3-minute wait is the time to skip a signal you don't want; after the
+          order is placed, <code>/cancel</code> only helps while it hasn't filled.
         </Callout>
       </Section>
     </>
@@ -110,9 +131,18 @@ export function Positions() {
           ['Record Manual Trade', '—', 'Add a position you bought outside Breakout, with its own entry, stop and target.'],
         ]} />
         <Callout title="Sold in Kite directly?" tone="warn">
-          Always use <Ui>Close</Ui> → <B>record only</B>. A live close would be rejected by Zerodha (“insufficient
-          holdings”) and the position would stay open in Breakout.
+          Use <Ui>Close</Ui> → <B>record only</B>. A live close would be rejected by Zerodha (“insufficient
+          holdings”). Breakout also checks your Kite holdings every 30 minutes: once your administrator switches that
+          check on, a position you sold in Kite is closed (or reduced) for you, after it looks sold in two checks in a
+          row. Until then it sends a “would record” message instead. If no sell order can be read, the exit is saved at
+          the last price and marked <B>≈ estimated</B> in History, where you can enter the real price.
         </Callout>
+      </Section>
+
+      <Section id="unmanaged" title="Holdings Breakout doesn't manage">
+        <P>At 9:20 AM Breakout warns you about Zerodha holdings it doesn't track. If you keep some shares outside the
+          app on purpose (long-term investments, say), add them under <Ui>Settings → Trading → Ignored holdings</Ui>
+          {' '}or reply <code>/ignore SYMBOL</code> and the warning stops. Ignored shares are never touched.</P>
       </Section>
 
       <Section id="partial" title="Partial profit booking">
@@ -151,6 +181,8 @@ export function DashboardOrdersHistory() {
       </Section>
 
       <Section id="history" title="History">
+        <P>An exit marked <B>≈</B> was recorded at an estimated price. Open the trade and enter what you actually sold
+          at under <Ui>Save price</Ui>; the P&amp;L is recalculated.</P>
         <P>All closed trades and how they ended: realised P&amp;L, win rate, average win vs loss, profit factor,
           <B> Performance by source</B> (Sheet, Instagram, Manual), a cumulative P&amp;L chart and a filterable table.
           {' '}<Ui>Export CSV</Ui> downloads your trades for your own records or tax working.</P>
@@ -180,6 +212,7 @@ export function Settings() {
           ['Position Sizing Method', <><B>Fixed Amount</B>: the same ₹ per trade (the margin caps don't apply). <B>Equal</B>: usable margin ÷ max positions. <B>Risk-based</B>: shares sized so a stop-out loses your chosen % of usable margin.</>],
           ['Partial Profit Booking', <>On/off, and the % to sell at the target (see <GuideLink to="positions">Positions</GuideLink>).</>],
           ['Automation & Alerts', 'Auto-add Instagram setups, auto-trade Instagram signals, near-stop Telegram alerts.'],
+          ['Ignored holdings', 'Symbols you hold outside Breakout. They are left alone and not reported as unmanaged.'],
         ]} />
         <Shot name="settings_trading" alt="Settings, Trading tab" width={1564} height={956}
               caption="Settings → Trading: limits, sizing, partial booking and automation." />
@@ -201,11 +234,13 @@ export function Telegram() {
     <>
       <Section id="messages" title="Messages you will receive">
         <Bullets items={[
-          'Entry order placed, filled, expired or rejected.',
+          'Signals queued for auto-trade (3 minutes before the order), and at 9:05 AM the signals autopilot will try at the open.',
+          'Entry order placed (with quantity, price, capital, stop, target and a /cancel number), filled, expired or rejected.',
           'Target hit, partial profit booked, stop-loss exit, manual exit.',
           'Near-stop warning (within 2% of the stop, once a day per position).',
-          "8:00 AM reminder to connect Zerodha, if you aren't connected.",
-          '3:45 PM daily summary with open positions and unrealised P&L.',
+          "8:00 AM reminder to connect Zerodha with a one-tap link, repeated at 9:00 and 9:10 if you still aren't connected.",
+          '3:45 PM daily summary with open positions, unrealised P&L and an Autopilot block (connected, orders placed, whether the scheduled checks all ran).',
+          'Holdings check: positions sold in Kite that were recorded (or would be).',
           'Nightly list of Instagram setups auto-added (if switched on).',
           'Password reset links, when you ask for one.',
         ]} />
@@ -217,8 +252,14 @@ export function Telegram() {
           [<code key="s">/signals</code>, 'Active signals with R:R.'],
           [<code key="u">/summary</code>, 'Closed trades, wins/losses and net P&L.'],
           [<code key="t">/status</code>, 'Whether the bot is online.'],
+          [<code key="sk">/skip 45</code>, "Don't auto-trade signal 45 for you. /unskip 45 undoes it."],
+          [<code key="c">/cancel 123</code>, "Cancel your unfilled entry order for position 123."],
+          [<code key="i">/ignore INFY</code>, 'Stop unmanaged-holding warnings for INFY. /unignore INFY undoes it.'],
+          [<code key="h">/help</code>, 'Lists all commands.'],
         ]} />
-        <P>Commands from chats that aren't linked to your account are ignored.</P>
+        <P>Commands from chats that aren't linked to your account are ignored. Commands that change something
+          ({'/skip, /cancel, /ignore'}) only work in a private chat with your bot, and ones older than 5 minutes are
+          ignored.</P>
       </Section>
     </>
   )

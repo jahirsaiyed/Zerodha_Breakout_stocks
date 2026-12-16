@@ -47,6 +47,8 @@ export interface Position {
   /** Price the position was sold at; null while open and for older or live manual exits. */
   exitPrice?: number | null
   signalSource?: SignalSource | null
+  /** Exit recorded at an estimated price (sold in Kite, no sell order to read); the owner can correct it. */
+  exitPriceEstimated?: boolean
 }
 
 export interface UserConfig {

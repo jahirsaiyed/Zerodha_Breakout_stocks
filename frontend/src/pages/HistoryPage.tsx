@@ -64,7 +64,9 @@ const COLUMN_CELLS: Record<HistoryColumnKey, (r: HistoryRow) => ReactNode> = {
   avgEntry: r => r.pos.avgEntryPrice == null ? dash
     : <span className={`font-mono ${LEVEL_TONE.entry}`}>{fmtLevel(r.pos.avgEntryPrice)}</span>,
   exit: r => r.pos.exitPrice == null ? dash
-    : <span className="font-mono text-gray-700">{fmtLevel(r.pos.exitPrice)}</span>,
+    : <span className="font-mono text-gray-700" title={r.pos.exitPriceEstimated ? 'Estimated — open to correct' : undefined}>
+        {r.pos.exitPriceEstimated && '≈ '}{fmtLevel(r.pos.exitPrice)}
+      </span>,
   rMultiple: r => r.rMultiple == null ? dash
     : <span className={`font-mono text-xs ${pnlTone(r.rMultiple)}`}>{fmtR(r.rMultiple)}</span>,
   source: r => r.pos.signalSource
