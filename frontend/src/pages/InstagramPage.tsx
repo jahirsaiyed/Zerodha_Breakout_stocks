@@ -3,7 +3,7 @@ import type { ChangeEvent } from 'react'
 import { useAuth } from '../contexts/AuthContext'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import api from '../lib/api'
-import type { AddToSignalsResult, InstagramImportResult, InstagramQuote, InstagramTrade } from '../lib/types'
+import type { AddToSignalsResult, DeleteTradesResult, InstagramImportResult, InstagramQuote, InstagramTrade } from '../lib/types'
 import {
   MAX_IMPORT_BYTES, diffFromEntryPct, diffTone, filterAndSort, fmtLevel, isInSignals, medianRiskReward, parseExportFile,
   timeframes, tradeDate, unaddableReason, type InstagramSort,
@@ -106,6 +106,31 @@ export function InstagramPage() {
       })
     },
     onError: e => setNotice({ kind: 'error', title: apiError(e, 'Could not add to signals.') }),
+  })
+
+  const deleteTrade = useMutation({
+    mutationFn: (id: number) =>
+      api.post('/instagram/trades/delete', { ids: [id] }).then(r => r.data.data as DeleteTradesResult),
+    onSuccess: ({ results }) => {
+      const failed = results.find(r => !r.deleted)
+      if (failed) {
+        setNotice({ kind: 'error', title: `Could not delete ${failed.symbol ?? 'the setup'}`,
+                    lines: failed.error ? [failed.error] : [] })
+        return
+      }
+      qc.invalidateQueries({ queryKey: ['instagram-trades'] })
+      qc.invalidateQueries({ queryKey: ['instagram-quotes'] })
+      qc.invalidateQueries({ queryKey: ['signals'] })
+      qc.invalidateQueries({ queryKey: ['signals-quotes'] })
+      setSelected(prev => {
+        const next = new Set(prev)
+        results.forEach(r => next.delete(r.instagramTradeId))
+        return next
+      })
+      setOpen(null)
+      setNotice({ kind: 'ok', title: `Deleted ${results[0]?.symbol ?? 'setup'}` })
+    },
+    onError: e => setNotice({ kind: 'error', title: apiError(e, 'Could not delete the setup.') }),
   })
 
   const toggle = (id: number) => setSelected(prev => {
@@ -260,7 +285,10 @@ export function InstagramPage() {
         )}
       </div>
 
-      {open && <TradeDrawer trade={open} onClose={() => setOpen(null)} />}
+      {open && (
+        <TradeDrawer trade={open} onClose={() => setOpen(null)} canDelete={isAdmin}
+                     deleting={deleteTrade.isPending} onDelete={() => deleteTrade.mutate(open.id)} />
+      )}
     </div>
   )
 }

@@ -1,6 +1,7 @@
 package com.trading.instagram;
 
 import com.trading.instagram.dto.AddToSignalsResult;
+import com.trading.instagram.dto.DeleteTradesResult;
 import com.trading.instagram.dto.ImportResult;
 import com.trading.instagram.dto.InstagramExportFile;
 import com.trading.instagram.dto.InstagramExportTrade;
@@ -118,6 +119,38 @@ public class InstagramTradeService {
             results.add(addOne(id));
         }
         return new AddToSignalsResult(List.copyOf(results));
+    }
+
+    /**
+     * Deletes each selected setup together with the signal made from it. A setup whose signal has
+     * a position (open or closed) is refused and reported, and the others still go ahead.
+     */
+    public DeleteTradesResult deleteTrades(List<Long> ids) {
+        List<DeleteTradesResult.Item> results = new ArrayList<>();
+        for (Long id : new LinkedHashSet<>(ids)) {
+            results.add(deleteOne(id));
+        }
+        return new DeleteTradesResult(List.copyOf(results));
+    }
+
+    private DeleteTradesResult.Item deleteOne(Long id) {
+        String symbol = tradeRepository.findById(id).map(InstagramTrade::getSymbol).orElse(null);
+        try {
+            tx.executeWithoutResult(status -> {
+                InstagramTrade trade = tradeRepository.findById(id)
+                        .orElseThrow(() -> new IllegalArgumentException("Instagram trade not found"));
+                Long signalId = trade.getSignal() == null ? null : trade.getSignal().getId();
+                // The setup points at the signal, so it goes first; a refused signal rolls this back.
+                tradeRepository.delete(trade);
+                tradeRepository.flush();
+                if (signalId != null && !tradeRepository.existsBySignalIdAndIdNot(signalId, id)) {
+                    signalService.deleteUnused(signalId);
+                }
+            });
+            return DeleteTradesResult.Item.ok(id, symbol);
+        } catch (IllegalArgumentException e) {
+            return DeleteTradesResult.Item.failed(id, symbol, e.getMessage());
+        }
     }
 
     /**

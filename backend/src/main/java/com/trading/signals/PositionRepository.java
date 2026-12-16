@@ -20,6 +20,8 @@ public interface PositionRepository extends JpaRepository<Position, Long> {
     long countByUserIdAndEntrySourceAndOpenedAtAfter(Long userId, com.trading.signals.EntrySource entrySource,
                                                      LocalDateTime after);
     boolean existsBySignalIdAndStatusIn(Long signalId, List<PositionStatus> statuses);
+    /** Any position at all, open or closed: its history points at the signal. */
+    boolean existsBySignalId(Long signalId);
     boolean existsByUserIdAndSignalIdAndStatusIn(Long userId, Long signalId, List<PositionStatus> statuses);
     List<Position> findByUserIdAndStatusInAndClosedAtAfter(Long userId, List<PositionStatus> statuses, LocalDateTime after);
 

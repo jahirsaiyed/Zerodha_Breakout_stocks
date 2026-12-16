@@ -3,6 +3,8 @@ package com.trading.instagram;
 import com.trading.common.ApiResponse;
 import com.trading.instagram.dto.AddToSignalsRequest;
 import com.trading.instagram.dto.AddToSignalsResult;
+import com.trading.instagram.dto.DeleteTradesRequest;
+import com.trading.instagram.dto.DeleteTradesResult;
 import com.trading.instagram.dto.ImportResult;
 import com.trading.instagram.dto.InstagramExportFile;
 import com.trading.instagram.dto.InstagramQuote;
@@ -35,6 +37,12 @@ public class InstagramController {
     @PostMapping("/import")
     public ResponseEntity<ApiResponse<ImportResult>> importExport(@Valid @RequestBody InstagramExportFile file) {
         return ResponseEntity.ok(ApiResponse.success(instagramTradeService.importExport(file)));
+    }
+
+    /** Bulk delete; a POST because a DELETE body is dropped by some proxies. */
+    @PostMapping("/trades/delete")
+    public ResponseEntity<ApiResponse<DeleteTradesResult>> deleteTrades(@Valid @RequestBody DeleteTradesRequest req) {
+        return ResponseEntity.ok(ApiResponse.success(instagramTradeService.deleteTrades(req.ids())));
     }
 
     @PostMapping("/trades/add-to-signals")

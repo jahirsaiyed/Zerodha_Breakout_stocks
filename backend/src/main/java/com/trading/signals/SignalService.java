@@ -133,6 +133,19 @@ public class SignalService {
         return SignalResponse.from(signalRepository.save(signal));
     }
 
+    /**
+     * Permanently removes a signal that was never traded. Refused once any position, open or
+     * closed, references it, because that history would lose its signal; cancel it instead.
+     */
+    @Transactional
+    public void deleteUnused(Long id) {
+        if (positionRepository.existsBySignalId(id)) {
+            throw new IllegalArgumentException(
+                    "Signal " + id + " has a position (open or closed), so it can only be cancelled");
+        }
+        signalRepository.deleteById(id);
+    }
+
     @Transactional(readOnly = true)
     public List<SyncLogResponse> getSyncLog() {
         return syncLogRepository

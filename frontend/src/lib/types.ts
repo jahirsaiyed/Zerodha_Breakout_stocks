@@ -193,6 +193,17 @@ export interface AddToSignalsResult {
   results: AddToSignalsItem[]
 }
 
+export interface DeleteTradesItem {
+  instagramTradeId: number
+  symbol: string | null
+  deleted: boolean
+  error: string | null
+}
+
+export interface DeleteTradesResult {
+  results: DeleteTradesItem[]
+}
+
 export interface InstagramQuote {
   symbol: string
   ltp: number
