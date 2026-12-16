@@ -16,6 +16,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.ApplicationEventPublisher;
 
@@ -42,6 +43,7 @@ class PortfolioEngineTest {
     @Mock private BrokerAdapter broker;
     @Mock private SignalService signalService;
     @Mock private LivePriceService livePriceService;
+    @Spy  private UserTradeLock tradeLock = new UserTradeLock();
 
     @InjectMocks
     private PortfolioEngine engine;
@@ -1345,6 +1347,42 @@ class PortfolioEngineTest {
 
         assertThat(preview.canPlace()).isFalse();
         assertThat(preview.reason()).containsIgnoringCase("closed");
+    }
+
+    // ── Concurrency: per-user trade lock ──────────────────────────────────────
+
+    @Test
+    @DisplayName("two concurrent Trade requests for the same signal place only one order")
+    void placeOrder_concurrentSameSignal_placesOnce() throws Exception {
+        Signal signal = buildSignal(1L, "RELIANCE", 2400, 2300, 2600);
+        signal.setStatus(SignalStatus.ACTIVE);
+        java.util.concurrent.atomic.AtomicBoolean created = new java.util.concurrent.atomic.AtomicBoolean();
+        java.util.concurrent.CyclicBarrier bothInside = new java.util.concurrent.CyclicBarrier(2);
+
+        when(db.getSignalById(1L)).thenReturn(Optional.of(signal));
+        when(db.hasActivePosition(1L, 1L)).thenAnswer(inv -> created.get());
+        when(db.getOccupiedSymbols(1L)).thenReturn(new java.util.HashSet<>());
+        when(brokerAdapterFactory.forUser(any())).thenReturn(broker);
+        // Without the lock both requests reach this point together and both pass the checks above.
+        when(broker.getAvailableMargin()).thenAnswer(inv -> {
+            try { bothInside.await(300, java.util.concurrent.TimeUnit.MILLISECONDS); } catch (Exception ignored) { }
+            return BigDecimal.valueOf(100_000);
+        });
+        when(sizingService.calculate(any(), any(), any(), any())).thenReturn(4);
+        when(db.createPendingPosition(any(), any(), anyInt())).thenAnswer(inv -> { created.set(true); return 10L; });
+        when(broker.placeLimitOrder(anyString(), anyInt(), any(), anyString())).thenReturn("ORD123");
+
+        java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(2);
+        try {
+            var a = pool.submit(() -> { try { engine.placeOrderForSignal(userConfig, 1L); } catch (RuntimeException ignored) { } });
+            var b = pool.submit(() -> { try { engine.placeOrderForSignal(userConfig, 1L); } catch (RuntimeException ignored) { } });
+            a.get(5, java.util.concurrent.TimeUnit.SECONDS);
+            b.get(5, java.util.concurrent.TimeUnit.SECONDS);
+        } finally {
+            pool.shutdown();
+        }
+
+        verify(broker, times(1)).placeLimitOrder(anyString(), anyInt(), any(), anyString());
     }
 
     // ── placeOrderForSignal ───────────────────────────────────────────────────

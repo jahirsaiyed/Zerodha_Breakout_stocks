@@ -15,6 +15,7 @@ import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.Duration;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.*;
@@ -41,6 +42,11 @@ public class PortfolioEngine {
             List.of(PositionStatus.PENDING_ENTRY, PositionStatus.ACTIVE);
     private static final String ALREADY_CLOSED_MESSAGE = "You already traded and closed this signal";
 
+    /** Scheduled loop: wait this long for a user's lock before skipping them this tick. */
+    private static final Duration SCHEDULED_LOCK_WAIT = Duration.ofSeconds(60);
+    /** HTTP Trade requests: kept under the Vercel /api proxy timeout so the user sees a clean 409. */
+    private static final Duration MANUAL_LOCK_WAIT = Duration.ofSeconds(15);
+
     private final PortfolioDbService db;
     private final BrokerAdapterFactory brokerAdapterFactory;
     private final SignalScoringService scoringService;
@@ -48,6 +54,7 @@ public class PortfolioEngine {
     private final ApplicationEventPublisher events;
     private final SignalService signalService;
     private final LivePriceService livePriceService;
+    private final UserTradeLock tradeLock;
 
     // ── Core loop ────────────────────────────────────────────────────────────
 
@@ -56,7 +63,11 @@ public class PortfolioEngine {
         log.info("[TRADE] START — {} connected user(s)", users.size());
         for (UserConfig config : users) {
             try {
-                runCoreLoopForUser(config);
+                boolean ran = tradeLock.tryRun(config.getUser().getId(), SCHEDULED_LOCK_WAIT,
+                        () -> runCoreLoopForUser(config));
+                if (!ran) {
+                    log.info("[TRADE] user={} skipped — loop already running", config.getUser().getId());
+                }
             } catch (BrokerTokenException e) {
                 log.warn("[TRADE] user={} skipped — token expired", config.getUser().getId());
             } catch (Exception e) {
@@ -268,6 +279,11 @@ public class PortfolioEngine {
      * Returns the newly created position ID.
      */
     public Long placeOrderForSignal(UserConfig config, Long signalId) {
+        return tradeLock.callOrThrow(config.getUser().getId(), MANUAL_LOCK_WAIT,
+                () -> placeOrderForSignalLocked(config, signalId));
+    }
+
+    private Long placeOrderForSignalLocked(UserConfig config, Long signalId) {
         Signal signal = validateEntryGuardrails(config, signalId);
 
         BrokerAdapter broker = brokerAdapterFactory.forUser(config);
@@ -329,6 +345,11 @@ public class PortfolioEngine {
      * to place the GTT target and activate the position exactly like an automated fill.
      */
     public Long recordManualOrder(UserConfig config, Long signalId, int quantity, BigDecimal avgPrice) {
+        return tradeLock.callOrThrow(config.getUser().getId(), MANUAL_LOCK_WAIT,
+                () -> recordManualOrderLocked(config, signalId, quantity, avgPrice));
+    }
+
+    private Long recordManualOrderLocked(UserConfig config, Long signalId, int quantity, BigDecimal avgPrice) {
         Signal signal = validateEntryGuardrails(config, signalId);
         BrokerAdapter broker = brokerAdapterFactory.forUser(config);
 
