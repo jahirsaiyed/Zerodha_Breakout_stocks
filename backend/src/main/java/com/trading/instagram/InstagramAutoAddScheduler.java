@@ -35,6 +35,10 @@ public class InstagramAutoAddScheduler {
     public void addRecentSetups() {
         List<Long> optedIn = userConfigRepository.findUserIdsWithAutoAddInstagramSignals();
         if (optedIn.isEmpty()) return;
+        if (!userConfigRepository.existsAdminWithAutoAddInstagramSignals()) {
+            log.info("[INSTAGRAM] nightly auto-add skipped — only admins' opt-in adds shared signals");
+            return;
+        }
 
         AddToSignalsResult result = instagramTradeService.addRecentToSignals(LocalDate.now(IST));
         List<AddToSignalsResult.Item> added = result.results().stream().filter(AddToSignalsResult.Item::added).toList();

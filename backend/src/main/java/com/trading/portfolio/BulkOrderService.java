@@ -36,7 +36,8 @@ public class BulkOrderService {
         log.info("[BULK-ENTRY] user={} placing orders for {} signals", config.getUser().getId(), signalIds.size());
         AtomicBoolean tokenExpired = new AtomicBoolean(false);
         return tradeLock.callOrThrow(config.getUser().getId(), BATCH_LOCK_WAIT, () -> BulkRunner.run(signalIds,
-                id -> db.getSignalById(id).map(Signal::getSymbol).orElse(null),
+                id -> db.getSignalById(id).filter(s -> s.isVisibleTo(config.getUser().getId()))
+                        .map(Signal::getSymbol).orElse(null),
                 id -> {
                     // Once Zerodha rejects the session, every later call would fail the same way: skip them.
                     if (tokenExpired.get()) throw new IllegalStateException(SKIPPED_TOKEN_EXPIRED);

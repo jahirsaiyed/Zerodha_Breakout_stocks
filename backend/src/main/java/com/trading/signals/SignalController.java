@@ -34,11 +34,13 @@ public class SignalController {
     private final GoogleFinancePriceService googleFinancePriceService;
     private final SignalScoringService scoringService;
     private final SignalBulkService bulkService;
+    private final com.trading.portfolio.PortfolioDbService portfolioDbService;
 
     @GetMapping
     public ResponseEntity<ApiResponse<List<SignalResponse>>> list(
-            @RequestParam(required = false) SignalStatus status) {
-        return ResponseEntity.ok(ApiResponse.success(signalService.list(status)));
+            @RequestParam(required = false) SignalStatus status,
+            org.springframework.security.core.Authentication auth) {
+        return ResponseEntity.ok(ApiResponse.success(signalService.list(status, userId(auth))));
     }
 
     @PostMapping
@@ -74,8 +76,9 @@ public class SignalController {
     }
 
     @GetMapping("/quotes")
-    public ResponseEntity<ApiResponse<List<SignalQuoteResponse>>> getQuotes() {
-        List<Signal> active = signalService.findActiveSignals();
+    public ResponseEntity<ApiResponse<List<SignalQuoteResponse>>> getQuotes(
+            org.springframework.security.core.Authentication auth) {
+        List<Signal> active = signalService.findActiveSignals(userId(auth));
         if (active.isEmpty()) {
             return ResponseEntity.ok(ApiResponse.success(List.of()));
         }
@@ -102,6 +105,10 @@ public class SignalController {
         }).toList();
 
         return ResponseEntity.ok(ApiResponse.success(result));
+    }
+
+    private Long userId(org.springframework.security.core.Authentication auth) {
+        return auth == null ? null : portfolioDbService.getUserIdByEmail(auth.getName());
     }
 
     @GetMapping("/sync-log")

@@ -26,16 +26,20 @@ class PortfolioEventListenerTest {
     private PortfolioEventListener listener;
 
     @Test
-    @DisplayName("onOrderPlaced notifies with symbol and order ID")
+    @DisplayName("onOrderPlaced notifies with the order details and a /cancel hint")
     void onOrderPlaced_notifiesForPosition() {
-        var event = new OrderPlacedEvent(10L, "RELIANCE", "ORD123");
+        var event = new OrderPlacedEvent(10L, "RELIANCE", "ORD123", 4, new BigDecimal("2500.00"),
+                new BigDecimal("2400"), new BigDecimal("2700"), com.trading.signals.SignalSource.INSTAGRAM);
         listener.onOrderPlaced(event);
 
         ArgumentCaptor<String> msgCaptor = ArgumentCaptor.forClass(String.class);
         verify(notifications).notifyForPosition(eq(10L), msgCaptor.capture());
         assertThat(msgCaptor.getValue())
                 .contains("RELIANCE")
-                .contains("ORD123");
+                .contains("ORD123")
+                .contains("Qty 4 @ limit ₹2500 (≈ ₹10000)")
+                .contains("SL ₹2400 · Target ₹2700 · Source: Instagram")
+                .contains("/cancel 10");
     }
 
     @Test

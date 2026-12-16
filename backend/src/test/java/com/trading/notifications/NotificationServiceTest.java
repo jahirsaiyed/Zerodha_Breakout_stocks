@@ -186,4 +186,17 @@ class NotificationServiceTest {
         p.setQuantity(5);
         return p;
     }
+
+    @Test
+    @DisplayName("notifyUser with a separate push text: Telegram gets the full message, push only the safe text")
+    void notifyUser_separatePushText() {
+        when(userConfigRepository.findByUser_Id(1L)).thenReturn(Optional.of(configWithBotAndChat));
+        when(telegramClient.sendMessage(BOT_TOKEN, CHAT_ID, "secret link")).thenReturn(CHAT_ID);
+
+        notificationService.notifyUser(1L, "secret link", "see Telegram");
+
+        verify(telegramClient).sendMessage(BOT_TOKEN, CHAT_ID, "secret link");
+        verify(pushNotificationService).sendToUser(eq(1L), anyString(), eq("see Telegram"), anyString());
+        verify(pushNotificationService, never()).sendToUser(anyLong(), anyString(), eq("secret link"), anyString());
+    }
 }

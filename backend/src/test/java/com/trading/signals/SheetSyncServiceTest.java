@@ -24,13 +24,14 @@ class SheetSyncServiceTest {
     @Mock SignalRepository signalRepository;
     @Mock PositionRepository positionRepository;
     @Mock SignalSyncLogRepository syncLogRepository;
+    @Mock org.springframework.context.ApplicationEventPublisher events;
 
     private SheetSyncService service;
 
     @BeforeEach
     void setUp() {
         service = new SheetSyncService(
-                googleSheetsService, signalRepository, positionRepository, syncLogRepository);
+                googleSheetsService, signalRepository, positionRepository, syncLogRepository, events);
     }
 
     private SheetRow row(String sourceRef, String symbol, String entry, String sl, String target) {
@@ -76,6 +77,8 @@ class SheetSyncServiceTest {
         assertThat(saved.getSymbol()).isEqualTo("RELIANCE");
         assertThat(saved.getSourceRef()).isEqualTo("2:RELIANCE");
         assertThat(saved.getRiskRewardRatio()).isEqualByComparingTo("2.0000");
+        verify(events).publishEvent(new com.trading.signals.events.SignalCreatedEvent(
+                null, "RELIANCE", com.trading.signals.events.SignalCreatedEvent.Reason.ADDED));
     }
 
     // --- modify ---
@@ -99,6 +102,8 @@ class SheetSyncServiceTest {
         assertThat(result.added()).isZero();
         assertThat(existing.getEntryPrice()).isEqualByComparingTo("105");
         assertThat(existing.getStopLoss()).isEqualByComparingTo("92");
+        verify(events).publishEvent(new com.trading.signals.events.SignalCreatedEvent(
+                1L, "TCS", com.trading.signals.events.SignalCreatedEvent.Reason.PRICES_CHANGED));
     }
 
     @Test

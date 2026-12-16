@@ -2,6 +2,7 @@ package com.trading.notifications;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.trading.autopilot.AutopilotCommands;
 import com.trading.common.EncryptionUtil;
 import com.trading.signals.Position;
 import com.trading.signals.PositionRepository;
@@ -52,6 +53,7 @@ public class TelegramBotService {
     private final PositionRepository       positionRepository;
     private final SignalRepository         signalRepository;
     private final EncryptionUtil           encryptionUtil;
+    private final AutopilotCommands        autopilotCommands;
     private final RestTemplate             restTemplate;
     private final ObjectMapper             objectMapper = new ObjectMapper();
 
@@ -66,13 +68,15 @@ public class TelegramBotService {
                               UserConfigRepository userConfigRepository,
                               PositionRepository positionRepository,
                               SignalRepository signalRepository,
-                              EncryptionUtil encryptionUtil) {
+                              EncryptionUtil encryptionUtil,
+                              AutopilotCommands autopilotCommands) {
         this.telegramProperties   = telegramProperties;
         this.telegramClient       = telegramClient;
         this.userConfigRepository = userConfigRepository;
         this.positionRepository   = positionRepository;
         this.signalRepository     = signalRepository;
         this.encryptionUtil       = encryptionUtil;
+        this.autopilotCommands    = autopilotCommands;
 
         SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
         factory.setConnectTimeout(10_000);
@@ -174,7 +178,9 @@ public class TelegramBotService {
 
         if (!text.startsWith("/")) return;
 
-        String command = text.split("\\s+")[0].toLowerCase().replaceAll("@.*", "");
+        String[] parts = text.trim().split("\\s+", 2);
+        String command = parts[0].toLowerCase().replaceAll("@.*", "");
+        String arg = parts.length > 1 ? parts[1] : "";
 
         // Only respond to messages from the configured chat (or from the user themselves)
         if (!chatId.equals(config.getTelegramChatId())) {
@@ -183,17 +189,50 @@ public class TelegramBotService {
             return;
         }
 
+        // Telegram re-delivers unconfirmed updates after a restart (the offset is in memory):
+        // never act on an old command again.
+        long sentAt = message.path("date").asLong(0);
+        if (Instant.now().getEpochSecond() - sentAt > MAX_COMMAND_AGE_SECONDS) {
+            log.info("Telegram command '{}' for user {} ignored — older than {} s",
+                    command, config.getUser().getId(), MAX_COMMAND_AGE_SECONDS);
+            return;
+        }
+
+        // Commands that change orders or auto-trading only from a private chat with the bot: in a group,
+        // every member could send them.
+        if (MUTATING_COMMANDS.contains(command) && !"private".equals(message.path("chat").path("type").asText())) {
+            telegramClient.sendMessage(token, chatId, "For safety, " + command
+                    + " only works in a private chat with your bot. Open the bot and send it there.");
+            return;
+        }
+
         Long userId = config.getUser().getId();
         String reply = switch (command) {
             case "/portfolio" -> buildPortfolioReply(userId);
-            case "/signals"   -> buildSignalsReply();
+            case "/signals"   -> buildSignalsReply(userId);
             case "/summary"   -> buildSummaryReply(userId);
             case "/status"    -> buildStatusReply();
-            default           -> "Unknown command. Try /portfolio /signals /summary /status";
+            case "/skip"      -> autopilotCommands.skip(userId, arg);
+            case "/unskip"    -> autopilotCommands.unskip(userId, arg);
+            case "/cancel"    -> autopilotCommands.cancel(userId, arg);
+            case "/help", "/start" -> HELP;
+            default           -> "Unknown command. " + HELP;
         };
 
         telegramClient.sendMessage(token, chatId, reply);
     }
+
+    static final long MAX_COMMAND_AGE_SECONDS = 300;
+    private static final java.util.Set<String> MUTATING_COMMANDS = java.util.Set.of("/skip", "/unskip", "/cancel");
+
+    static final String HELP = """
+            Commands:
+            /portfolio — open positions
+            /signals — active signals
+            /summary — closed-trade P&L
+            /status — bot status
+            /skip 45 — don't auto-trade signal #45 for you (/unskip 45 to undo)
+            /cancel 123 — cancel unfilled order #123""";
 
     // ── Command handlers ──────────────────────────────────────────────────────
 
@@ -224,8 +263,10 @@ public class TelegramBotService {
         return sb.toString().trim();
     }
 
-    private String buildSignalsReply() {
-        List<Signal> signals = signalRepository.findByStatus(SignalStatus.ACTIVE);
+    private String buildSignalsReply(Long userId) {
+        List<Signal> signals = signalRepository.findByStatus(SignalStatus.ACTIVE).stream()
+                .filter(s -> s.isVisibleTo(userId))
+                .toList();
         if (signals.isEmpty()) return "No active signals.";
 
         StringBuilder sb = new StringBuilder("Active signals (").append(signals.size()).append("):\n");

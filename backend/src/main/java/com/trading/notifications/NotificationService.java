@@ -56,6 +56,15 @@ public class NotificationService {
      */
     @Transactional
     public void notifyUser(Long userId, String message) {
+        notifyUser(userId, message, message);
+    }
+
+    /**
+     * Telegram gets {@code message}; phone push gets {@code pushMessage} instead (push shows on the
+     * lock screen and passes through FCM, so it must not carry secrets such as one-tap links).
+     */
+    @Transactional
+    public void notifyUser(Long userId, String message, String pushMessage) {
         userConfigRepository.findByUser_Id(userId).ifPresentOrElse(config -> {
             String chatId = config.getTelegramChatId();
             String encryptedToken = config.getTelegramBotToken();
@@ -73,10 +82,10 @@ public class NotificationService {
                     userConfigRepository.save(config);
                 }
             }
-            pushNotificationService.sendToUser(userId, "Trading Alert", message, "zbs://dashboard");
+            pushNotificationService.sendToUser(userId, "Trading Alert", pushMessage, "zbs://dashboard");
         }, () -> {
             log.debug("No user config for user {} — notification skipped", userId);
-            pushNotificationService.sendToUser(userId, "Trading Alert", message, "zbs://dashboard");
+            pushNotificationService.sendToUser(userId, "Trading Alert", pushMessage, "zbs://dashboard");
         });
     }
 }

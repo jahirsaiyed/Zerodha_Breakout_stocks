@@ -39,6 +39,19 @@ public class Signal {
     @Column(name = "source_ref")
     private String sourceRef;
 
+    /** Set for a personal signal (a user's recorded Kite trade): only that user sees it; never auto-traded. */
+    @Column(name = "owner_user_id")
+    private Long ownerUserId;
+
+    /** Shared signals are visible to everyone; a personal one only to its owner. */
+    public boolean isVisibleTo(Long userId) {
+        return ownerUserId == null || ownerUserId.equals(userId);
+    }
+
+    public boolean isPersonal() {
+        return ownerUserId != null;
+    }
+
     @Builder.Default
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)

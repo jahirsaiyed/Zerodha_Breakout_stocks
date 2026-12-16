@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react'
 import type { FormEvent } from 'react'
+import { useAuth } from '../contexts/AuthContext'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useSearchParams } from 'react-router-dom'
 import api from '../lib/api'
@@ -72,8 +73,13 @@ const TABS: { id: Tab; label: string }[] = [
   { id: 'security',     label: 'Security' },
 ]
 
+const ACCOUNT_MISMATCH_TEXT =
+  "That Zerodha account isn't the one connected to your app account (or it's connected to another user). " +
+  'To switch accounts, press Disconnect first, then connect again.'
+
 export function SettingsPage() {
   const qc = useQueryClient()
+  const isAdmin = useAuth().user?.role === 'ADMIN'
   const [activeTab, setActiveTab] = useState<Tab>('overview')
   const [saved, setSaved] = useState(false)
   const [error, setError] = useState('')
@@ -155,6 +161,8 @@ export function SettingsPage() {
         ? 'Connection timed out — please try again.'
         : reason === 'init_failed'
         ? 'Could not start Zerodha login. Contact the administrator.'
+        : reason === 'account_mismatch'
+        ? ACCOUNT_MISMATCH_TEXT
         : 'Zerodha connection failed. Please try again or contact the administrator.'
       setZerodhaMsg({ type: 'error', text })
       setSearchParams({}, { replace: true })
@@ -500,6 +508,8 @@ export function SettingsPage() {
         <h2 className="text-sm font-semibold text-gray-900">Automation &amp; Alerts</h2>
         <p className="mb-4 mt-1 text-xs text-gray-400">These apply immediately.</p>
         <div className="divide-y divide-gray-100">
+          {/* Adds shared signals for everyone, so admins only (the backend ignores other users' opt-in). */}
+          {isAdmin && (
           <div className="flex items-start justify-between gap-4 pb-4">
             <div>
               <p className="text-sm font-medium text-gray-800">Auto-add Instagram setups to signals</p>
@@ -516,6 +526,7 @@ export function SettingsPage() {
               disabled={togglePause.isPending}
             />
           </div>
+          )}
           <div className="flex items-start justify-between gap-4 py-4">
             <div>
               <p className="text-sm font-medium text-gray-800">Auto-trade Instagram signals</p>

@@ -67,7 +67,7 @@ class InstagramControllerTest {
     }
 
     @Test
-    @WithMockUser
+    @WithMockUser(roles = "ADMIN")
     @DisplayName("POST /api/instagram/import reads the snake_case export file")
     void import_readsSnakeCase() throws Exception {
         when(service.importExport(any())).thenReturn(new ImportResult(1, 0, 0, 0));
@@ -84,7 +84,7 @@ class InstagramControllerTest {
     }
 
     @Test
-    @WithMockUser
+    @WithMockUser(roles = "ADMIN")
     @DisplayName("POST /api/instagram/import without trades is a 400")
     void import_missingTrades_400() throws Exception {
         mockMvc.perform(post("/api/instagram/import").with(csrf())
@@ -94,7 +94,7 @@ class InstagramControllerTest {
     }
 
     @Test
-    @WithMockUser
+    @WithMockUser(roles = "ADMIN")
     @DisplayName("POST /api/instagram/trades/add-to-signals returns per-row results")
     void addToSignals_returnsResults() throws Exception {
         when(service.addToSignals(List.of(1L, 2L))).thenReturn(new AddToSignalsResult(List.of(
@@ -110,12 +110,23 @@ class InstagramControllerTest {
     }
 
     @Test
-    @WithMockUser
+    @WithMockUser(roles = "ADMIN")
     @DisplayName("POST /api/instagram/trades/add-to-signals with no ids is a 400")
     void addToSignals_empty_400() throws Exception {
         mockMvc.perform(post("/api/instagram/trades/add-to-signals").with(csrf())
                         .contentType(MediaType.APPLICATION_JSON).content("{\"ids\":[]}"))
                 .andExpect(status().isBadRequest());
         verifyNoInteractions(service);
+    }
+
+    @Test
+    @WithMockUser(roles = "USER")
+    @DisplayName("regular users can't import Instagram setups or add them to signals (403)")
+    void regularUser_cannotImportOrAdd() throws Exception {
+        mockMvc.perform(post("/api/instagram/import").contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(post("/api/instagram/trades/add-to-signals").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"ids\":[1]}"))
+                .andExpect(status().isForbidden());
     }
 }

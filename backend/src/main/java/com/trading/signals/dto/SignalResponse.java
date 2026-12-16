@@ -21,7 +21,8 @@ public record SignalResponse(
         StopLossBasis closingBasis,
         String notes,
         LocalDateTime addedAt,
-        LocalDateTime updatedAt
+        LocalDateTime updatedAt,
+        boolean personal
 ) {
     public static SignalResponse from(Signal signal) {
         return new SignalResponse(
@@ -37,7 +38,8 @@ public record SignalResponse(
                 signal.getClosingBasis(),
                 signal.getNotes(),
                 signal.getAddedAt(),
-                signal.getUpdatedAt()
+                signal.getUpdatedAt(),
+                signal.isPersonal()
         );
     }
 }

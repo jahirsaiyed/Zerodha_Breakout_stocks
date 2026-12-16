@@ -39,6 +39,7 @@ class InstagramAutoAddSchedulerTest {
     @DisplayName("adds recent setups and tells every opted-in user what was added")
     void optedIn_addsAndNotifies() {
         when(userConfigRepository.findUserIdsWithAutoAddInstagramSignals()).thenReturn(List.of(1L, 2L));
+        when(userConfigRepository.existsAdminWithAutoAddInstagramSignals()).thenReturn(true);
         when(instagramTradeService.addRecentToSignals(any())).thenReturn(new AddToSignalsResult(List.of(
                 AddToSignalsResult.Item.ok(10L, "FORTIS", 100L),
                 AddToSignalsResult.Item.failed(11L, "NOTREAL", "not a valid NSE equity symbol"))));
@@ -52,9 +53,21 @@ class InstagramAutoAddSchedulerTest {
     }
 
     @Test
+    @DisplayName("only regular users opted in: nothing is added (signals are shared, admins decide)")
+    void onlyNonAdminsOptedIn_skips() {
+        when(userConfigRepository.findUserIdsWithAutoAddInstagramSignals()).thenReturn(List.of(2L));
+        when(userConfigRepository.existsAdminWithAutoAddInstagramSignals()).thenReturn(false);
+
+        scheduler.addRecentSetups();
+
+        verifyNoInteractions(instagramTradeService, notificationService);
+    }
+
+    @Test
     @DisplayName("sends no message when nothing was added")
     void nothingAdded_noMessage() {
         when(userConfigRepository.findUserIdsWithAutoAddInstagramSignals()).thenReturn(List.of(1L));
+        when(userConfigRepository.existsAdminWithAutoAddInstagramSignals()).thenReturn(true);
         when(instagramTradeService.addRecentToSignals(any())).thenReturn(new AddToSignalsResult(List.of()));
 
         scheduler.addRecentSetups();
@@ -66,6 +79,7 @@ class InstagramAutoAddSchedulerTest {
     @DisplayName("a failed notice for one user does not stop the others")
     void notifyFailure_continues() {
         when(userConfigRepository.findUserIdsWithAutoAddInstagramSignals()).thenReturn(List.of(1L, 2L));
+        when(userConfigRepository.existsAdminWithAutoAddInstagramSignals()).thenReturn(true);
         when(instagramTradeService.addRecentToSignals(any())).thenReturn(new AddToSignalsResult(List.of(
                 AddToSignalsResult.Item.ok(10L, "FORTIS", 100L), AddToSignalsResult.Item.ok(12L, "HAL", 101L))));
         doThrow(new RuntimeException("telegram down")).when(notificationService).notifyUser(eq(1L), any());

@@ -7,6 +7,8 @@ import { BASIS_OPTIONS } from './signalCells'
 interface BulkActionBarProps {
   selected: SignalRow[]
   isPending: boolean
+  /** Admins may also change SL basis or cancel; everyone can trade. */
+  canManage: boolean
   /** Runs the action on the given signal ids, in that order. */
   onRun: (action: BulkAction, ids: number[]) => void
   onClear: () => void
@@ -15,7 +17,7 @@ interface BulkActionBarProps {
 const btnCls = 'rounded-md border px-3 py-1.5 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50'
 
 /** Toolbar shown while signals are selected: trade, change SL basis or cancel them together. */
-export function BulkActionBar({ selected, isPending, onRun, onClear }: BulkActionBarProps) {
+export function BulkActionBar({ selected, isPending, canManage, onRun, onClear }: BulkActionBarProps) {
   const [basis, setBasis] = useState<StopLossBasis | ''>('')
   // The rows are frozen when the dialog opens, so quote polling cannot re-rank or change what was reviewed.
   const [confirming, setConfirming] = useState<{ kind: 'trade' | 'cancel'; rows: SignalRow[] } | null>(null)
@@ -39,6 +41,7 @@ export function BulkActionBar({ selected, isPending, onRun, onClear }: BulkActio
                   className={`${btnCls} border-emerald-200 bg-emerald-50 text-emerald-700 hover:border-emerald-300 hover:bg-emerald-100`}>
             Trade {count}
           </button>
+          {canManage && <>
           <select aria-label="New SL basis" value={basis} disabled={isPending}
                   onChange={e => setBasis(e.target.value as StopLossBasis | '')}
                   className="rounded-md border border-gray-200 bg-surface px-2 py-1.5 text-xs">
@@ -54,6 +57,7 @@ export function BulkActionBar({ selected, isPending, onRun, onClear }: BulkActio
                   className={`${btnCls} border-gray-200 bg-surface text-gray-600 hover:border-red-200 hover:bg-red-50 hover:text-red-600`}>
             Cancel {count}
           </button>
+          </>}
           {isPending && <span className="text-xs text-gray-500">Working…</span>}
         </div>
       </section>

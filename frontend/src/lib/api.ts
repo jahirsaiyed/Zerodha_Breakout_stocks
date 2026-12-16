@@ -6,7 +6,7 @@ const api = axios.create({
 })
 
 /** Pages that work without signing in: a 401 there must not bounce the user to /login. */
-const SIGNED_OUT_PATHS = new Set(['/login', '/forgot-password', '/reset-password'])
+const SIGNED_OUT_PATHS = new Set(['/login', '/forgot-password', '/reset-password', '/zerodha/quick-connect'])
 
 /** True for pages anyone may open: the sign-in pages and the public user guide. */
 export function isSignedOutPath(path: string): boolean {

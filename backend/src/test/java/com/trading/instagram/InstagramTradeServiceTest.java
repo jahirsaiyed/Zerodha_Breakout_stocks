@@ -186,7 +186,7 @@ class InstagramTradeServiceTest {
     private static SignalResponse signalResponse(long id) {
         return new SignalResponse(id, "FORTIS", new BigDecimal("839"), new BigDecimal("801"), new BigDecimal("978"),
                 new BigDecimal("3.6579"), SignalSource.INSTAGRAM, "IG:ABC#0:FORTIS", SignalStatus.ACTIVE,
-                StopLossBasis.DAILY, null, LocalDateTime.now(), LocalDateTime.now());
+                StopLossBasis.DAILY, null, LocalDateTime.now(), LocalDateTime.now(), false);
     }
 
     @Test

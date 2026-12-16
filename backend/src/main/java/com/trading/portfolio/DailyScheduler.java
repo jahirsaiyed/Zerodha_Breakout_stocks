@@ -52,6 +52,7 @@ public class DailyScheduler {
     private final PositionRepository   positionRepository;
     private final NotificationService  notificationService;
     private final LivePriceService     livePriceService;
+    private final com.trading.zerodha.quickconnect.ZerodhaQuickConnectService quickConnect;
 
     // ── 6:15 AM IST — Bulk-expire Zerodha tokens ─────────────────────────────
 
@@ -75,8 +76,21 @@ public class DailyScheduler {
     @Scheduled(cron = "0 0 8 * * MON-FRI", zone = "Asia/Kolkata")
     @Transactional(readOnly = true)
     public void sendReloginReminders() {
+        remindDisconnected(false);
+    }
+
+    /** 09:00 and 09:10: a last nudge, with a fresh link, for anyone still not connected before the open. */
+    @RecordedJob("relogin-follow-up")
+    @Scheduled(cron = "0 0 9 * * MON-FRI", zone = "Asia/Kolkata")
+    @Scheduled(cron = "0 10 9 * * MON-FRI", zone = "Asia/Kolkata")
+    @Transactional(readOnly = true)
+    public void sendReloginFollowUps() {
+        remindDisconnected(true);
+    }
+
+    private void remindDisconnected(boolean followUp) {
         List<UserConfig> configs = userConfigRepository.findAll();
-        log.info("[NOTIFY] re-login reminder START — {} user(s) to check", configs.size());
+        log.info("[NOTIFY] re-login {} START — {} user(s) to check", followUp ? "follow-up" : "reminder", configs.size());
         int reminded = 0;
 
         for (UserConfig config : configs) {
@@ -87,13 +101,27 @@ public class DailyScheduler {
                     && !config.getTelegramChatId().isBlank();
             if (needsReconnect && hasTelegram) {
                 notificationService.notifyUser(config.getUser().getId(),
-                        "Good morning! Please re-connect your Zerodha account to activate today's "
-                        + "trading session. Open the app → Settings → Connect Zerodha.");
+                        reloginMessage(config.getUser().getId(), followUp),
+                        "Connect Zerodha for today's trading — your one-tap link is in Telegram.");
                 reminded++;
             }
         }
 
-        log.info("[NOTIFY] re-login reminder DONE — reminded {} user(s)", reminded);
+        log.info("[NOTIFY] re-login {} DONE — reminded {} user(s)", followUp ? "follow-up" : "reminder", reminded);
+    }
+
+    private String reloginMessage(Long userId, boolean followUp) {
+        String opening = followUp
+                ? "Zerodha still isn't connected — autopilot can't trade at 09:15 until you connect."
+                : "Good morning! Connect Zerodha to start today's trading.";
+        try {
+            return opening + "\nTap to connect (shows your TOTP code, then opens Kite login):\n"
+                    + quickConnect.issueLink(userId)
+                    + "\nThe link works once, within 30 minutes.";
+        } catch (RuntimeException e) {
+            log.warn("[NOTIFY] user={} quick-connect link failed: {} — sending the plain reminder", userId, e.getMessage());
+            return opening + " Open the app → Settings → Connect Zerodha.";
+        }
     }
 
     // ── 3:45 PM IST — Daily P&L summary ─────────────────────────────────────

@@ -39,6 +39,8 @@ public class UserConfig {
     private BigDecimal marginUsageFixedLimit;
     @Column(name = "zerodha_access_token") private String zerodhaAccessToken; // stored encrypted
     @Column(name = "zerodha_totp_secret") private String zerodhaTotpSecret;   // stored encrypted
+    /** Zerodha client id this user connected; see ZerodhaAuthService#complete. */
+    @Column(name = "zerodha_user_id", length = 32) private String zerodhaUserId;
     @Column(name = "telegram_chat_id") private String telegramChatId;
     @Column(name = "telegram_bot_token", length = 2000) private String telegramBotToken;
     @Column(name = "telegram_bot_username") private String telegramBotUsername;

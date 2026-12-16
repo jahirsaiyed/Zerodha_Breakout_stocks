@@ -38,6 +38,9 @@ import java.util.Map;
 public class ZerodhaAuthController {
 
     private static final String NONCE_COOKIE = "zerodha_oauth_nonce";
+    /** Set by the one-tap quick-connect start: the callback then lands on that public page, not Settings. */
+    private static final String QUICK_COOKIE = "zerodha_oauth_quick";
+    private static final String QUICK_LANDING = "/zerodha/quick-connect";
     private static final int    NONCE_TTL_S  = 600; // 10 minutes
 
     private final ZerodhaAuthService zerodhaAuthService;
@@ -64,12 +67,8 @@ public class ZerodhaAuthController {
         }
 
         // Store nonce in a short-lived HttpOnly cookie so we can read it on callback
-        Cookie nonceCookie = new Cookie(NONCE_COOKIE, result.nonce());
-        nonceCookie.setHttpOnly(true);
-        nonceCookie.setSecure(false); // set to true in production behind HTTPS
-        nonceCookie.setPath("/api/zerodha");
-        nonceCookie.setMaxAge(NONCE_TTL_S);
-        response.addCookie(nonceCookie);
+        addNonceCookie(response, result.nonce());
+        clearCookie(response, QUICK_COOKIE); // an abandoned one-tap login mustn't redirect this one
 
         response.sendRedirect(result.loginUrl());
     }
@@ -83,37 +82,40 @@ public class ZerodhaAuthController {
                          @RequestParam(required = false) String status,
                          HttpServletRequest  request,
                          HttpServletResponse response) throws IOException {
-        String frontendBase = zerodhaProperties.getFrontendUrl();
+        // Quick-connect users aren't signed into the app in that browser: send them to the public page.
+        boolean quick = readCookie(request, QUICK_COOKIE) != null;
+        if (quick) clearCookie(response, QUICK_COOKIE);
+        String landing = zerodhaProperties.getFrontendUrl() + (quick ? QUICK_LANDING : "/settings");
 
         if (!"success".equalsIgnoreCase(status) || request_token == null) {
             log.warn("Zerodha callback with non-success status: {}", status);
-            response.sendRedirect(frontendBase + "/settings?zerodha=error");
+            clearCookie(response, NONCE_COOKIE);
+            response.sendRedirect(landing + "?zerodha=error");
             return;
         }
 
-        String nonce = extractNonceCookie(request);
+        String nonce = readCookie(request, NONCE_COOKIE);
         if (nonce == null) {
             log.warn("Zerodha callback: nonce cookie missing");
-            response.sendRedirect(frontendBase + "/settings?zerodha=error&reason=session_expired");
+            response.sendRedirect(landing + "?zerodha=error&reason=session_expired");
             return;
         }
 
-        // Clear the nonce cookie
-        Cookie cleared = new Cookie(NONCE_COOKIE, "");
-        cleared.setMaxAge(0);
-        cleared.setPath("/api/zerodha");
-        response.addCookie(cleared);
+        clearCookie(response, NONCE_COOKIE);
 
         try {
             zerodhaAuthService.complete(nonce, request_token);
             if (isMobileClient(request)) {
                 response.sendRedirect("zbs://zerodha-callback?status=connected");
             } else {
-                response.sendRedirect(frontendBase + "/settings?zerodha=connected");
+                response.sendRedirect(landing + "?zerodha=connected");
             }
+        } catch (ZerodhaAccountMismatchException e) {
+            log.warn("Zerodha OAuth callback refused: {}", e.getMessage());
+            response.sendRedirect(landing + "?zerodha=error&reason=account_mismatch");
         } catch (Exception e) {
             log.error("Zerodha OAuth callback error: {}", e.getMessage(), e);
-            response.sendRedirect(frontendBase + "/settings?zerodha=error&reason=token_exchange_failed");
+            response.sendRedirect(landing + "?zerodha=error&reason=token_exchange_failed");
         }
     }
 
@@ -152,16 +154,39 @@ public class ZerodhaAuthController {
 
     // ── Helpers ──────────────────────────────────────────────────────────────
 
+    /** The short-lived HttpOnly cookie the callback reads; also set by the one-tap quick-connect start. */
+    public static void addNonceCookie(HttpServletResponse response, String nonce) {
+        response.addCookie(oauthCookie(NONCE_COOKIE, nonce, NONCE_TTL_S));
+    }
+
+    /** Marks the OAuth round trip as started from the one-tap link (see {@link #QUICK_COOKIE}). */
+    public static void addQuickConnectCookie(HttpServletResponse response) {
+        response.addCookie(oauthCookie(QUICK_COOKIE, "1", NONCE_TTL_S));
+    }
+
+    private static Cookie oauthCookie(String name, String value, int maxAge) {
+        Cookie cookie = new Cookie(name, value);
+        cookie.setHttpOnly(true);
+        cookie.setSecure(false); // set to true in production behind HTTPS
+        cookie.setPath("/api/zerodha");
+        cookie.setMaxAge(maxAge);
+        return cookie;
+    }
+
+    private static void clearCookie(HttpServletResponse response, String name) {
+        response.addCookie(oauthCookie(name, "", 0));
+    }
+
     private boolean isMobileClient(HttpServletRequest request) {
         String ua = request.getHeader("User-Agent");
         return ua != null && ua.contains("ZerodhaBreakoutMobile");
     }
 
-    private String extractNonceCookie(HttpServletRequest request) {
+    private static String readCookie(HttpServletRequest request, String name) {
         Cookie[] cookies = request.getCookies();
         if (cookies == null) return null;
         return Arrays.stream(cookies)
-                .filter(c -> NONCE_COOKIE.equals(c.getName()))
+                .filter(c -> name.equals(c.getName()))
                 .map(Cookie::getValue)
                 .findFirst()
                 .orElse(null);

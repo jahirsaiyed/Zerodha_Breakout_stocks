@@ -26,6 +26,7 @@ class SignalServiceTest {
     @Mock PositionRepository positionRepository;
     @Mock SignalSyncLogRepository syncLogRepository;
     @Mock InstrumentCacheService instrumentCacheService;
+    @Mock org.springframework.context.ApplicationEventPublisher events;
 
     private SignalService signalService;
 
@@ -34,7 +35,7 @@ class SignalServiceTest {
         // Instrument cache returns true by default (fail-open — all symbols valid)
         lenient().when(instrumentCacheService.isValidNseSymbol(any())).thenReturn(true);
         signalService = new SignalService(signalRepository, positionRepository,
-                syncLogRepository, instrumentCacheService);
+                syncLogRepository, instrumentCacheService, events);
     }
 
     // --- create ---
@@ -58,6 +59,7 @@ class SignalServiceTest {
         assertThat(result.symbol()).isEqualTo("RELIANCE");
         assertThat(result.riskRewardRatio()).isEqualByComparingTo("2.0000");
         verify(signalRepository).save(any(Signal.class));
+        verify(events).publishEvent(new com.trading.signals.events.SignalCreatedEvent(1L, "RELIANCE", com.trading.signals.events.SignalCreatedEvent.Reason.ADDED));
     }
 
     @Test
@@ -103,6 +105,24 @@ class SignalServiceTest {
         assertThat(signal.getEntryPrice()).isEqualByComparingTo("105");
         assertThat(signal.getNotes()).isEqualTo("updated");
         verify(signalRepository).save(signal);
+        verify(events).publishEvent(new com.trading.signals.events.SignalCreatedEvent(1L, "TCS", com.trading.signals.events.SignalCreatedEvent.Reason.PRICES_CHANGED));
+    }
+
+    @Test
+    @DisplayName("update: notes-only edit does not publish a signal event (grace not restarted)")
+    void update_notesOnly_noEvent() {
+        Signal signal = Signal.builder()
+                .id(1L).symbol("TCS")
+                .entryPrice(new BigDecimal("100")).stopLoss(new BigDecimal("90"))
+                .target(new BigDecimal("120")).riskRewardRatio(new BigDecimal("2.0000"))
+                .status(SignalStatus.ACTIVE).source(SignalSource.MANUAL).build();
+        when(signalRepository.findById(1L)).thenReturn(Optional.of(signal));
+        when(positionRepository.existsBySignalIdAndStatusIn(eq(1L), any())).thenReturn(false);
+        when(signalRepository.save(any())).thenReturn(signal);
+
+        signalService.update(1L, new UpdateSignalRequest(new BigDecimal("100.00"), null, null, null, "note"));
+
+        verify(events, never()).publishEvent(any());
     }
 
     @Test
@@ -167,7 +187,7 @@ class SignalServiceTest {
                 .source(SignalSource.MANUAL).status(SignalStatus.ACTIVE).build();
         when(signalRepository.findAll()).thenReturn(List.of(s));
 
-        List<SignalResponse> result = signalService.list(null);
+        List<SignalResponse> result = signalService.list(null, 1L);
 
         assertThat(result).hasSize(1);
         verify(signalRepository).findAll();
@@ -179,9 +199,41 @@ class SignalServiceTest {
     void list_withStatus_filtersByStatus() {
         when(signalRepository.findByStatus(SignalStatus.ACTIVE)).thenReturn(List.of());
 
-        signalService.list(SignalStatus.ACTIVE);
+        signalService.list(SignalStatus.ACTIVE, 1L);
 
         verify(signalRepository).findByStatus(SignalStatus.ACTIVE);
         verify(signalRepository, never()).findAll();
+    }
+
+    // --- personal signals ---
+
+    @Test
+    @DisplayName("list shows shared signals and the caller's own personal ones, not other users' personal ones")
+    void list_hidesOtherUsersPersonalSignals() {
+        Signal shared = Signal.builder().id(1L).symbol("TCS").riskRewardRatio(BigDecimal.ONE)
+                .source(SignalSource.GOOGLE_SHEET).status(SignalStatus.ACTIVE).build();
+        Signal mine = Signal.builder().id(2L).symbol("INFY").riskRewardRatio(BigDecimal.ONE)
+                .source(SignalSource.MANUAL).status(SignalStatus.ACTIVE).ownerUserId(1L).build();
+        Signal theirs = Signal.builder().id(3L).symbol("WIPRO").riskRewardRatio(BigDecimal.ONE)
+                .source(SignalSource.MANUAL).status(SignalStatus.ACTIVE).ownerUserId(2L).build();
+        when(signalRepository.findByStatus(SignalStatus.ACTIVE)).thenReturn(List.of(shared, mine, theirs));
+
+        assertThat(signalService.list(SignalStatus.ACTIVE, 1L)).extracting(SignalResponse::symbol)
+                .containsExactly("TCS", "INFY");
+        assertThat(signalService.findActiveSignals(1L)).extracting(Signal::getSymbol).containsExactly("TCS", "INFY");
+    }
+
+    @Test
+    @DisplayName("createPersonal stores the owner and publishes no auto-trade event")
+    void createPersonal_ownedNoEvent() {
+        when(signalRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        CreateSignalRequest req = new CreateSignalRequest(
+                "infy", new BigDecimal("100"), new BigDecimal("90"), new BigDecimal("120"), StopLossBasis.DAILY, null);
+
+        SignalResponse result = signalService.createPersonal(req, 7L);
+
+        assertThat(result.personal()).isTrue();
+        verify(signalRepository).save(argThat(s -> Long.valueOf(7L).equals(s.getOwnerUserId())));
+        verify(events, never()).publishEvent(any());
     }
 }

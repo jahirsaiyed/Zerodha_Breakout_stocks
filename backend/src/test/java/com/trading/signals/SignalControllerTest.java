@@ -26,6 +26,7 @@ import java.util.Map;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -46,6 +47,7 @@ class SignalControllerTest {
     @MockBean GoogleFinancePriceService googleFinancePriceService;
     @MockBean SignalScoringService scoringService;
     @MockBean SignalBulkService bulkService;
+    @MockBean com.trading.portfolio.PortfolioDbService portfolioDbService;
     @MockBean com.trading.auth.JwtUtil jwtUtil;
 
     private static final SignalResponse SAMPLE = new SignalResponse(
@@ -53,13 +55,13 @@ class SignalControllerTest {
             new BigDecimal("100"), new BigDecimal("90"), new BigDecimal("120"),
             new BigDecimal("2.0000"),
             SignalSource.MANUAL, null, SignalStatus.ACTIVE, StopLossBasis.DAILY, null,
-            LocalDateTime.now(), LocalDateTime.now());
+            LocalDateTime.now(), LocalDateTime.now(), false);
 
     @Test
     @WithMockUser
     @DisplayName("GET /api/signals returns 200 with list")
     void list_returns200() throws Exception {
-        when(signalService.list(null)).thenReturn(List.of(SAMPLE));
+        when(signalService.list(isNull(), any())).thenReturn(List.of(SAMPLE));
 
         mockMvc.perform(get("/api/signals"))
                 .andExpect(status().isOk())
@@ -71,7 +73,7 @@ class SignalControllerTest {
     @WithMockUser
     @DisplayName("GET /api/signals?status=ACTIVE filters by status")
     void list_withStatus_returns200() throws Exception {
-        when(signalService.list(SignalStatus.ACTIVE)).thenReturn(List.of(SAMPLE));
+        when(signalService.list(eq(SignalStatus.ACTIVE), any())).thenReturn(List.of(SAMPLE));
 
         mockMvc.perform(get("/api/signals").param("status", "ACTIVE"))
                 .andExpect(status().isOk())
@@ -79,7 +81,7 @@ class SignalControllerTest {
     }
 
     @Test
-    @WithMockUser
+    @WithMockUser(roles = "ADMIN")
     @DisplayName("POST /api/signals valid request returns 201")
     void create_valid_returns201() throws Exception {
         CreateSignalRequest req = new CreateSignalRequest(
@@ -95,7 +97,7 @@ class SignalControllerTest {
     }
 
     @Test
-    @WithMockUser
+    @WithMockUser(roles = "ADMIN")
     @DisplayName("POST /api/signals missing symbol returns 400")
     void create_missingSymbol_returns400() throws Exception {
         String body = "{\"entryPrice\":100,\"stopLoss\":90,\"target\":120}";
@@ -108,7 +110,7 @@ class SignalControllerTest {
     }
 
     @Test
-    @WithMockUser
+    @WithMockUser(roles = "ADMIN")
     @DisplayName("POST /api/signals business rule violation returns 400")
     void create_invalidPrices_returns400() throws Exception {
         CreateSignalRequest req = new CreateSignalRequest(
@@ -125,7 +127,7 @@ class SignalControllerTest {
     }
 
     @Test
-    @WithMockUser
+    @WithMockUser(roles = "ADMIN")
     @DisplayName("PUT /api/signals/{id} returns 200 with updated signal")
     void update_returns200() throws Exception {
         UpdateSignalRequest req = new UpdateSignalRequest(
@@ -140,13 +142,13 @@ class SignalControllerTest {
     }
 
     @Test
-    @WithMockUser
+    @WithMockUser(roles = "ADMIN")
     @DisplayName("DELETE /api/signals/{id} returns 200 with cancelled signal")
     void cancel_returns200() throws Exception {
         SignalResponse cancelled = new SignalResponse(
                 1L, "RELIANCE", new BigDecimal("100"), new BigDecimal("90"), new BigDecimal("120"),
                 new BigDecimal("2.0000"), SignalSource.MANUAL, null, SignalStatus.CANCELLED,
-                StopLossBasis.DAILY, null, LocalDateTime.now(), LocalDateTime.now());
+                StopLossBasis.DAILY, null, LocalDateTime.now(), LocalDateTime.now(), false);
         when(signalService.cancel(1L)).thenReturn(cancelled);
 
         mockMvc.perform(delete("/api/signals/1"))
@@ -168,7 +170,7 @@ class SignalControllerTest {
     }
 
     @Test
-    @WithMockUser
+    @WithMockUser(roles = "ADMIN")
     @DisplayName("POST /api/signals/sync returns 200 with sync result")
     void syncNow_returns200() throws Exception {
         when(sheetSyncService.sync()).thenReturn(new SyncResult(1, 0, 0, 0));
@@ -183,7 +185,7 @@ class SignalControllerTest {
     @WithMockUser
     @DisplayName("GET /api/signals/quotes returns empty list when no active signals")
     void quotes_noActiveSignals_returnsEmpty() throws Exception {
-        when(signalService.findActiveSignals()).thenReturn(List.of());
+        when(signalService.findActiveSignals(any())).thenReturn(List.of());
 
         mockMvc.perform(get("/api/signals/quotes"))
                 .andExpect(status().isOk())
@@ -200,7 +202,7 @@ class SignalControllerTest {
                 .stopLoss(new BigDecimal("90")).target(new BigDecimal("120"))
                 .riskRewardRatio(new BigDecimal("2.0000"))
                 .source(SignalSource.MANUAL).status(SignalStatus.ACTIVE).build();
-        when(signalService.findActiveSignals()).thenReturn(List.of(sig));
+        when(signalService.findActiveSignals(any())).thenReturn(List.of(sig));
         when(googleFinancePriceService.getPricesFast(any())).thenReturn(Map.of());
         when(scoringService.rankWithPrices(any(), any())).thenReturn(List.of());
 
@@ -219,7 +221,7 @@ class SignalControllerTest {
                 .stopLoss(new BigDecimal("90")).target(new BigDecimal("120"))
                 .riskRewardRatio(new BigDecimal("2.0000"))
                 .source(SignalSource.MANUAL).status(SignalStatus.ACTIVE).build();
-        when(signalService.findActiveSignals()).thenReturn(List.of(sig));
+        when(signalService.findActiveSignals(any())).thenReturn(List.of(sig));
         when(googleFinancePriceService.getPricesFast(any())).thenReturn(Map.of("RELIANCE", new BigDecimal("103")));
         when(scoringService.rankWithPrices(any(), any())).thenReturn(List.of());
 
@@ -237,7 +239,7 @@ class SignalControllerTest {
     }
 
     @Test
-    @WithMockUser
+    @WithMockUser(roles = "ADMIN")
     @DisplayName("POST /api/signals/bulk/cancel returns the per-signal results")
     void bulkCancel_returnsResults() throws Exception {
         when(bulkService.cancel(List.of(1L, 2L))).thenReturn(new BulkSignalResult(List.of(
@@ -254,7 +256,7 @@ class SignalControllerTest {
     }
 
     @Test
-    @WithMockUser
+    @WithMockUser(roles = "ADMIN")
     @DisplayName("POST /api/signals/bulk/cancel rejects an empty selection")
     void bulkCancel_emptyIds_returns400() throws Exception {
         mockMvc.perform(post("/api/signals/bulk/cancel")
@@ -264,7 +266,7 @@ class SignalControllerTest {
     }
 
     @Test
-    @WithMockUser
+    @WithMockUser(roles = "ADMIN")
     @DisplayName("POST /api/signals/bulk/cancel rejects more than 100 signals")
     void bulkCancel_tooMany_returns400() throws Exception {
         String ids = java.util.stream.LongStream.rangeClosed(1, 101)
@@ -276,7 +278,7 @@ class SignalControllerTest {
     }
 
     @Test
-    @WithMockUser
+    @WithMockUser(roles = "ADMIN")
     @DisplayName("POST /api/signals/bulk/closing-basis passes the basis through")
     void bulkClosingBasis_returnsResults() throws Exception {
         when(bulkService.setClosingBasis(List.of(1L), StopLossBasis.HOURLY))
@@ -290,12 +292,40 @@ class SignalControllerTest {
     }
 
     @Test
-    @WithMockUser
+    @WithMockUser(roles = "ADMIN")
     @DisplayName("POST /api/signals/bulk/closing-basis requires a basis")
     void bulkClosingBasis_missingBasis_returns400() throws Exception {
         mockMvc.perform(post("/api/signals/bulk/closing-basis")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"ids\":[1]}"))
                 .andExpect(status().isBadRequest());
+    }
+
+    // ── admin-only changes (signals are shared and auto-traded) ──────────────
+
+    @Test
+    @WithMockUser(roles = "USER")
+    @DisplayName("regular users can't create, edit, cancel, bulk-change or sync signals (403)")
+    void regularUser_cannotChangeSignals() throws Exception {
+        CreateSignalRequest req = new CreateSignalRequest(
+                "RELIANCE", new BigDecimal("100"), new BigDecimal("90"), new BigDecimal("120"), StopLossBasis.DAILY, null);
+        String body = objectMapper.writeValueAsString(req);
+        mockMvc.perform(post("/api/signals").contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(put("/api/signals/1").contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(delete("/api/signals/1")).andExpect(status().isForbidden());
+        mockMvc.perform(post("/api/signals/bulk/cancel").contentType(MediaType.APPLICATION_JSON).content("{\"ids\":[1]}"))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(post("/api/signals/sync")).andExpect(status().isForbidden());
+        org.mockito.Mockito.verifyNoInteractions(signalService, bulkService, sheetSyncService);
+    }
+
+    @Test
+    @WithMockUser(roles = "USER")
+    @DisplayName("regular users can still list signals")
+    void regularUser_canList() throws Exception {
+        when(signalService.list(any(), any())).thenReturn(java.util.List.of());
+        mockMvc.perform(get("/api/signals")).andExpect(status().isOk());
     }
 }

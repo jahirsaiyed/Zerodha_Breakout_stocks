@@ -23,6 +23,8 @@ import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.AdditionalMatchers.and;
+import static org.mockito.AdditionalMatchers.not;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
@@ -33,6 +35,7 @@ class DailySchedulerTest {
     @Mock PositionRepository positionRepository;
     @Mock NotificationService notificationService;
     @Mock LivePriceService livePriceService;
+    @Mock com.trading.zerodha.quickconnect.ZerodhaQuickConnectService quickConnect;
 
     @InjectMocks DailyScheduler scheduler;
 
@@ -56,9 +59,55 @@ class DailySchedulerTest {
         config.setTelegramChatId("456");
         when(userConfigRepository.findAll()).thenReturn(List.of(config));
 
+        when(quickConnect.issueLink(1L)).thenReturn("https://app/zerodha/quick-connect?t=abc");
+
         scheduler.sendReloginReminders();
 
-        verify(notificationService).notifyUser(eq(1L), contains("re-connect"));
+        verify(notificationService).notifyUser(eq(1L), and(contains("Good morning"),
+                contains("https://app/zerodha/quick-connect?t=abc")),
+                and(contains("Telegram"), not(contains("quick-connect")))); // push never carries the link
+    }
+
+    @Test
+    @DisplayName("follow-up reminders say autopilot can't trade yet, with a fresh link each time")
+    void sendReloginFollowUps_freshLink() {
+        config.setZerodhaConnected(false);
+        config.setTelegramBotToken("bot123:token");
+        config.setTelegramChatId("456");
+        when(userConfigRepository.findAll()).thenReturn(List.of(config));
+        when(quickConnect.issueLink(1L)).thenReturn("https://app/q?t=one", "https://app/q?t=two");
+
+        scheduler.sendReloginFollowUps();
+        scheduler.sendReloginFollowUps();
+
+        verify(notificationService).notifyUser(eq(1L), and(contains("still isn't connected"), contains("t=one")), anyString());
+        verify(notificationService).notifyUser(eq(1L), contains("t=two"), anyString());
+    }
+
+    @Test
+    @DisplayName("if the link can't be created, the plain reminder still goes out")
+    void sendReloginReminders_linkFails_plainReminder() {
+        config.setZerodhaConnected(false);
+        config.setTelegramBotToken("bot123:token");
+        config.setTelegramChatId("456");
+        when(userConfigRepository.findAll()).thenReturn(List.of(config));
+        when(quickConnect.issueLink(1L)).thenThrow(new RuntimeException("db down"));
+
+        scheduler.sendReloginReminders();
+
+        verify(notificationService).notifyUser(eq(1L), contains("Settings → Connect Zerodha"), anyString());
+    }
+
+    @Test
+    @DisplayName("no Telegram → no reminder and no link created")
+    void sendReloginReminders_noTelegram_noLink() {
+        config.setZerodhaConnected(false);
+        when(userConfigRepository.findAll()).thenReturn(List.of(config));
+
+        scheduler.sendReloginReminders();
+
+        verifyNoInteractions(quickConnect);
+        verify(notificationService, never()).notifyUser(anyLong(), anyString(), anyString());
     }
 
     @Test
@@ -70,7 +119,7 @@ class DailySchedulerTest {
 
         scheduler.sendReloginReminders();
 
-        verify(notificationService, never()).notifyUser(anyLong(), anyString());
+        verify(notificationService, never()).notifyUser(anyLong(), anyString(), anyString());
     }
 
     // ── sendDailySummary ──────────────────────────────────────────────────────

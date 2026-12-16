@@ -17,6 +17,7 @@ import { OrdersPage } from './pages/OrdersPage'
 import { SettingsPage } from './pages/SettingsPage'
 import { AdminPage } from './pages/AdminPage'
 import { ZerodhaCallbackPage } from './pages/ZerodhaCallbackPage'
+import { QuickConnectPage } from './pages/QuickConnectPage'
 
 // Lazy-load HistoryPage: it imports Recharts (~200KB gzipped) which would otherwise
 // bloat the initial bundle for users who never visit the History tab.
@@ -37,6 +38,7 @@ function AppRoutes() {
         <Route path="/forgot-password" element={<ForgotPasswordPage />} />
         <Route path="/reset-password" element={<ResetPasswordPage />} />
         <Route path="/zerodha/callback" element={<ZerodhaCallbackPage />} />
+        <Route path="/zerodha/quick-connect" element={<QuickConnectPage />} />
         <Route path="/guide" element={<Suspense fallback={null}><GuidePage /></Suspense>} />
         <Route path="/guide/:slug" element={<Suspense fallback={null}><GuidePage /></Suspense>} />
         <Route element={<ProtectedRoute />}>

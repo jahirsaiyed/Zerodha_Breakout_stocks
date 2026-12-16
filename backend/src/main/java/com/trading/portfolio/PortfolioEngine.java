@@ -47,6 +47,7 @@ public class PortfolioEngine {
      * all users share the single scheduler thread; a skipped user is picked up at the next tick.
      */
     private static final Duration SCHEDULED_LOCK_WAIT = Duration.ofSeconds(10);
+    private static final Duration CATCH_UP_LOCK_WAIT = Duration.ofSeconds(1);
     /** HTTP Trade requests: kept under the Vercel /api proxy timeout so the user sees a clean 409. */
     private static final Duration MANUAL_LOCK_WAIT = Duration.ofSeconds(15);
 
@@ -58,6 +59,7 @@ public class PortfolioEngine {
     private final SignalService signalService;
     private final LivePriceService livePriceService;
     private final UserTradeLock tradeLock;
+    private final com.trading.autopilot.EntryGrace entryGrace;
 
     // ── Core loop ────────────────────────────────────────────────────────────
 
@@ -76,6 +78,26 @@ public class PortfolioEngine {
             } catch (Exception e) {
                 log.error("[TRADE] user={} error: {}", config.getUser().getId(), e.getMessage(), e);
             }
+        }
+    }
+
+    /** One user's trade run (e.g. the catch-up right after they connect Zerodha); same lock and rules. */
+    public void runCoreLoopForUserId(Long userId) {
+        try {
+            // Short wait: this runs on the shared scheduler thread, and a busy lock means a run is under way.
+            boolean ran = tradeLock.tryRun(userId, CATCH_UP_LOCK_WAIT, () -> {
+                UserConfig config = db.getUserConfigByUserId(userId).orElse(null);
+                if (config == null || !Boolean.TRUE.equals(config.getZerodhaConnected())) {
+                    log.info("[TRADE] user={} catch-up skipped — not connected", userId);
+                    return;
+                }
+                runCoreLoopForUser(config);
+            });
+            if (!ran) {
+                log.info("[TRADE] user={} catch-up skipped — another run holds the lock", userId);
+            }
+        } catch (BrokerTokenException e) {
+            log.warn("[TRADE] user={} catch-up skipped — token expired", userId);
         }
     }
 
@@ -113,7 +135,9 @@ public class PortfolioEngine {
         }
 
         List<Signal> candidates = db.getCandidateSignals(userId, occupiedSymbols,
-                !Boolean.FALSE.equals(config.getAutoTradeInstagram()));
+                        !Boolean.FALSE.equals(config.getAutoTradeInstagram())).stream()
+                .filter(entryGrace::isTradable) // new/edited signals wait out the grace period (heads-up + /skip)
+                .toList();
         log.info("[TRADE] user={} occupiedSymbols={} candidates={}", userId, occupiedSymbols.size(), candidates.size());
         if (candidates.isEmpty()) {
             log.info("[TRADE] user={} no candidates — skipping", userId);
@@ -187,7 +211,8 @@ public class PortfolioEngine {
         try {
             String orderId = broker.placeLimitOrder(signal.getSymbol(), qty, signal.getEntryPrice(), tag);
             db.recordEntryOrder(positionId, config, signal, orderId, qty);
-            events.publishEvent(new OrderPlacedEvent(positionId, signal.getSymbol(), orderId));
+            events.publishEvent(new OrderPlacedEvent(positionId, signal.getSymbol(), orderId, qty,
+                    signal.getEntryPrice(), signal.getStopLoss(), signal.getTarget(), signal.getSource()));
             log.info("[TRADE] order placed: pos={} orderId={} symbol={} qty={} price={}",
                     positionId, orderId, signal.getSymbol(), qty, signal.getEntryPrice());
             return positionId;
@@ -210,6 +235,7 @@ public class PortfolioEngine {
         Long userId = config.getUser().getId();
 
         Signal signal = db.getSignalById(signalId)
+                .filter(s -> s.isVisibleTo(userId)) // another user's personal signal doesn't exist for you
                 .orElseThrow(() -> new IllegalArgumentException("Signal not found: " + signalId));
 
         if (signal.getStatus() != SignalStatus.ACTIVE) {
@@ -319,6 +345,9 @@ public class PortfolioEngine {
 
         Signal signal = db.getSignalById(signalId)
                 .orElseThrow(() -> new IllegalArgumentException("Signal not found: " + signalId));
+        if (!signal.isVisibleTo(userId)) {
+            throw new IllegalArgumentException("Signal not found: " + signalId);
+        }
         if (signal.getStatus() != SignalStatus.ACTIVE) {
             throw new IllegalArgumentException("Signal is not active");
         }
@@ -375,7 +404,8 @@ public class PortfolioEngine {
      */
     public Long recordManualOrderForNewSignal(UserConfig config, CreateSignalRequest signalRequest,
                                               int quantity, BigDecimal avgPrice) {
-        SignalResponse created = signalService.create(signalRequest);
+        // Personal: the user's own Kite trade must not become a signal other users see or auto-trade.
+        SignalResponse created = signalService.createPersonal(signalRequest, config.getUser().getId());
         try {
             return recordManualOrder(config, created.id(), quantity, avgPrice);
         } catch (RuntimeException e) {
@@ -808,14 +838,29 @@ public class PortfolioEngine {
 
     // ── Manual cancel (pending) ───────────────────────────────────────────────
 
-    public void cancelPendingPosition(Long positionId) {
-        Position pos = db.getPendingEntryPositions().stream()
+    /**
+     * Cancels the user's own unfilled entry. The position is marked CANCELLED only when Zerodha accepted
+     * the cancel or reports the order already cancelled/rejected; if the order filled meanwhile or its
+     * state can't be confirmed, it throws and the position is left for the fill check.
+     *
+     * @throws IllegalArgumentException the user has no PENDING_ENTRY position with that id
+     * @throws IllegalStateException    Zerodha didn't confirm the cancel
+     */
+    public void cancelPendingPosition(Long userId, Long positionId) {
+        tradeLock.callOrThrow(userId, MANUAL_LOCK_WAIT, () -> {
+            cancelPendingPositionLocked(userId, positionId);
+            return null;
+        });
+    }
+
+    private void cancelPendingPositionLocked(Long userId, Long positionId) {
+        Position pos = db.getPositionsByStatus(userId, PositionStatus.PENDING_ENTRY).stream()
                 .filter(p -> p.getId().equals(positionId))
                 .findFirst()
                 .orElseThrow(() -> new IllegalArgumentException("Pending position not found: " + positionId));
 
-        UserConfig config = db.getUserConfigByUserId(pos.getUser().getId())
-                .orElseThrow(() -> new IllegalStateException("No config for user " + pos.getUser().getId()));
+        UserConfig config = db.getUserConfigByUserId(userId)
+                .orElseThrow(() -> new IllegalStateException("No config for user " + userId));
 
         log.info("[CANCEL] START pos={} symbol={} user={}", positionId, pos.getSymbol(), pos.getUser().getId());
         BrokerAdapter broker = brokerAdapterFactory.forUser(config);
@@ -825,14 +870,34 @@ public class PortfolioEngine {
             try {
                 broker.cancelOrder(orderId);
                 log.info("[CANCEL] entry order cancelled pos={} order={}", positionId, orderId);
-            } catch (Exception e) {
+            } catch (BrokerTokenException e) {
+                throw e;
+            } catch (RuntimeException e) {
                 log.warn("[CANCEL] could not cancel entry order {} for pos={}: {}", orderId, positionId, e.getMessage());
+                confirmOrderGone(broker, orderId, positionId);
             }
         }
 
         db.markPositionCancelled(positionId);
         events.publishEvent(new OrderCancelledEvent(positionId, pos.getSymbol(), orderId, "manual_cancel"));
         log.info("[CANCEL] DONE pos={} symbol={}", positionId, pos.getSymbol());
+    }
+
+    /** After a failed cancel: proceed only if Zerodha says the order is already cancelled or rejected. */
+    private void confirmOrderGone(BrokerAdapter broker, String orderId, Long positionId) {
+        BrokerOrderStatus status;
+        try {
+            status = broker.getOrderDetail(orderId).status();
+        } catch (BrokerTokenException e) {
+            throw e;
+        } catch (RuntimeException e) {
+            status = BrokerOrderStatus.UNKNOWN;
+        }
+        if (status != BrokerOrderStatus.CANCELLED && status != BrokerOrderStatus.REJECTED) {
+            log.warn("[CANCEL] pos={} left unchanged — order {} is {}", positionId, orderId, status);
+            throw new IllegalStateException("Zerodha didn't confirm the cancel (order " + orderId + " is " + status
+                    + "). If it filled, the position will show as active after the next fill check.");
+        }
     }
 
     // ── Manual fill confirmation (admin) ────────────────────────────────────────

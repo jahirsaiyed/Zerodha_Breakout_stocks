@@ -80,7 +80,7 @@ public class PortfolioController {
                 .orElseThrow(() -> new IllegalArgumentException(
                         "Pending position not found or not owned by caller: " + id));
 
-        engine.cancelPendingPosition(id);
+        engine.cancelPendingPosition(userId, id);
 
         Position updated = db.getAllPositionsForUser(userId).stream()
                 .filter(p -> p.getId().equals(id))

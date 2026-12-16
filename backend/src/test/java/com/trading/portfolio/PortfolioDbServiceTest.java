@@ -31,6 +31,7 @@ class PortfolioDbServiceTest {
     @Mock private SignalRepository signalRepository;
     @Mock private PositionRepository positionRepository;
     @Mock private OrderRepository orderRepository;
+    @Mock private com.trading.signals.SignalSkipRepository signalSkipRepository;
 
     @InjectMocks
     private PortfolioDbService db;
@@ -77,6 +78,26 @@ class PortfolioDbServiceTest {
         return List.of(
                 Signal.builder().id(1L).symbol("TCS").source(SignalSource.GOOGLE_SHEET).build(),
                 Signal.builder().id(2L).symbol("INFY").source(SignalSource.INSTAGRAM).build());
+    }
+
+    @Test
+    @DisplayName("getCandidateSignals never includes personal signals (not even the owner's)")
+    void getCandidateSignals_excludesPersonal() {
+        Signal personal = Signal.builder().id(3L).symbol("WIPRO").source(SignalSource.MANUAL).ownerUserId(1L).build();
+        when(signalRepository.findByStatus(SignalStatus.ACTIVE)).thenReturn(List.of(sheetAndInstagramSignals().get(0), personal));
+        when(positionRepository.existsByUserIdAndSignalIdAndStatusIn(anyLong(), anyLong(), any())).thenReturn(false);
+
+        assertThat(db.getCandidateSignals(1L, Set.of(), true)).extracting(Signal::getSymbol).containsExactly("TCS");
+    }
+
+    @Test
+    @DisplayName("getCandidateSignals leaves out signals the user skipped")
+    void getCandidateSignals_excludesSkipped() {
+        when(signalRepository.findByStatus(SignalStatus.ACTIVE)).thenReturn(sheetAndInstagramSignals());
+        when(positionRepository.existsByUserIdAndSignalIdAndStatusIn(anyLong(), anyLong(), any())).thenReturn(false);
+        when(signalSkipRepository.findSignalIdsByUserId(1L)).thenReturn(Set.of(1L));
+
+        assertThat(db.getCandidateSignals(1L, Set.of(), true)).extracting(Signal::getSymbol).containsExactly("INFY");
     }
 
     @Test
