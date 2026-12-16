@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-16
 **Branch:** `feat/autopilot` (cut from `feat/close-signal-per-user`, which it builds on)
-**Status:** Approved in brainstorming; revised after critical review (2026-12-16)
+**Status:** Approved in brainstorming; revised after critical review; open questions resolved (2026-12-16)
 
 ## Goal
 
@@ -25,11 +25,13 @@ Run the system hands-off once the user has added signals and Instagram setups. A
 - Adopting unmanaged holdings as managed positions.
 - A per-user autopilot on/off switch. Existing `tradingPaused` and `syncPaused` stay the controls.
 - A market-holiday calendar. None of the existing scheduled jobs check holidays either. On a holiday, orders are rejected by Kite and rolled back, as they are today.
-- Changing how entry orders are placed (see the open question below).
+- Changing how entry orders are placed. Buying below entry is intended (see below).
 
-## Open question (decide before implementation)
+## Decided: entry order type stays as it is
 
-**Entry order type.** Entries are plain limit buys at `signal.entryPrice` (`PortfolioEngine.placeEntryOrder`). When the price is below entry, which is the normal case for a breakout signal, a limit buy priced above the market fills straight away at the market price. That means it buys *before* the breakout, and `/cancel` (section 2) has no pending order left to cancel. This is how entries already work today, but faster entries make it more visible. If that isn't the intended behaviour, entries should become stop-limit (SL) buys that only fire at the entry price. That would be a separate change, shipped before this one. Until it's decided, the grace period in 1.1 is the main protection against a bad order.
+Entries stay plain limit buys at `signal.entryPrice`. When the price is below entry, the order fills straight away at the market price. **That is intended:** buying below the entry price is wanted (user confirmed, 2026-12-16).
+
+Because such orders usually fill within seconds, `/cancel` (section 2) mostly helps with orders that haven't filled yet. The real protection against a wrong signal is the **grace period and `/skip` before placement** (section 1.1), and that's why the grace period is part of this design.
 
 ## 0. Prerequisite: keep the backend awake (Render free plan)
 
