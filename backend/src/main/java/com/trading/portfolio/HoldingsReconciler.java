@@ -52,6 +52,10 @@ import java.util.stream.Collectors;
 @Component
 public class HoldingsReconciler {
 
+    /** Shared with the daily summary's Autopilot block. */
+    public static final String HOLDINGS_CRON = "0 10,40 9-15 * * MON-FRI";
+
+
     public enum Mode { REPORT, APPLY }
 
     /** Short: every user is reconciled on the single scheduler thread; a skipped user is retried next run. */
@@ -105,7 +109,7 @@ public class HoldingsReconciler {
 
     /** :10 and :40 past each hour, 09:40–15:10 IST (offset from the :00/:30 GTT reconcile). */
     @RecordedJob("holdings-reconcile")
-    @Scheduled(cron = "0 10,40 9-15 * * MON-FRI", zone = "Asia/Kolkata")
+    @Scheduled(cron = HOLDINGS_CRON, zone = "Asia/Kolkata")
     public void reconcileDuringMarket() {
         if (!marketHours.isOpenNow()) return;
         reconcileAll(false);

@@ -25,6 +25,11 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class PortfolioScheduler {
 
+    /** Shared with the daily summary's Autopilot block, which compares recorded runs with these. */
+    public static final String CORE_LOOP_CRON = "0 0/15 9-15 * * MON-FRI";
+    public static final String FILL_CHECK_CRON = "0 0/5 9-15 * * MON-FRI";
+
+
     private final PortfolioEngine engine;
     private final MarketHours marketHours;
 
@@ -34,7 +39,7 @@ public class PortfolioScheduler {
      * leaving a 30-minute gap every hour); ticks outside market hours are skipped.
      */
     @RecordedJob("core-loop")
-    @Scheduled(cron = "0 0/15 9-15 * * MON-FRI", zone = "Asia/Kolkata")
+    @Scheduled(cron = CORE_LOOP_CRON, zone = "Asia/Kolkata")
     public void runCoreLoop() {
         if (!marketHours.isOpenNow()) return;
         log.debug("Scheduler: runCoreLoop triggered");
@@ -46,7 +51,7 @@ public class PortfolioScheduler {
      * Same reasoning as {@link #runCoreLoop()}: {@code 15/5} would leave a 20-minute gap every hour.
      */
     @RecordedJob("fill-check")
-    @Scheduled(cron = "0 0/5 9-15 * * MON-FRI", zone = "Asia/Kolkata")
+    @Scheduled(cron = FILL_CHECK_CRON, zone = "Asia/Kolkata")
     public void checkOrderFills() {
         if (!marketHours.isOpenNow()) return;
         log.debug("Scheduler: checkOrderFills triggered");

@@ -36,6 +36,7 @@ class DailySchedulerTest {
     @Mock NotificationService notificationService;
     @Mock LivePriceService livePriceService;
     @Mock com.trading.zerodha.quickconnect.ZerodhaQuickConnectService quickConnect;
+    @Mock com.trading.autopilot.AutopilotStatusReport autopilotStatus;
 
     @InjectMocks DailyScheduler scheduler;
 
@@ -280,5 +281,30 @@ class DailySchedulerTest {
 
         // Only user 2 gets notified (user 1 threw)
         verify(notificationService, times(1)).notifyUser(eq(2L), anyString());
+    }
+
+    @Test
+    @DisplayName("sendDailySummary appends the Autopilot block computed once for all users")
+    void sendDailySummary_appendsAutopilotBlock() {
+        var health = List.of(new com.trading.autopilot.AutopilotStatusReport.JobHealth("Trade loop", 27, 27, 0));
+        when(autopilotStatus.todaysJobHealth()).thenReturn(health);
+        when(autopilotStatus.block(config, health)).thenReturn("Autopilot\nZerodha: connected ✓");
+        when(userConfigRepository.findAll()).thenReturn(List.of(config));
+
+        scheduler.sendDailySummary();
+
+        verify(autopilotStatus).todaysJobHealth();
+        verify(notificationService).notifyUser(eq(1L), contains("Autopilot\nZerodha: connected ✓"));
+    }
+
+    @Test
+    @DisplayName("sendDailySummary still goes out if job health can't be read")
+    void sendDailySummary_healthFails_stillSends() {
+        when(autopilotStatus.todaysJobHealth()).thenThrow(new RuntimeException("db"));
+        when(userConfigRepository.findAll()).thenReturn(List.of(config));
+
+        scheduler.sendDailySummary();
+
+        verify(notificationService).notifyUser(eq(1L), and(contains("Daily Summary"), not(contains("Autopilot"))));
     }
 }

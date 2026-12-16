@@ -53,6 +53,7 @@ public class DailyScheduler {
     private final NotificationService  notificationService;
     private final LivePriceService     livePriceService;
     private final com.trading.zerodha.quickconnect.ZerodhaQuickConnectService quickConnect;
+    private final com.trading.autopilot.AutopilotStatusReport autopilotStatus;
 
     // ── 6:15 AM IST — Bulk-expire Zerodha tokens ─────────────────────────────
 
@@ -134,9 +135,10 @@ public class DailyScheduler {
 
         List<UserConfig> configs = userConfigRepository.findAll();
         log.info("[NOTIFY] daily P&L summary START — {} user(s)", configs.size());
+        List<com.trading.autopilot.AutopilotStatusReport.JobHealth> health = jobHealthOrEmpty();
         for (UserConfig config : configs) {
             try {
-                buildAndSendSummary(config, startOfDay);
+                buildAndSendSummary(config, startOfDay, health);
             } catch (Exception e) {
                 log.warn("[NOTIFY] daily summary failed for userId={}: {}", config.getUser().getId(), e.getMessage());
             }
@@ -144,7 +146,17 @@ public class DailyScheduler {
         log.info("[NOTIFY] daily P&L summary DONE");
     }
 
-    private void buildAndSendSummary(UserConfig config, LocalDateTime startOfDay) {
+    private List<com.trading.autopilot.AutopilotStatusReport.JobHealth> jobHealthOrEmpty() {
+        try {
+            return autopilotStatus.todaysJobHealth();
+        } catch (RuntimeException e) {
+            log.warn("[NOTIFY] autopilot job health unavailable: {}", e.getMessage());
+            return List.of();
+        }
+    }
+
+    private void buildAndSendSummary(UserConfig config, LocalDateTime startOfDay,
+                                     List<com.trading.autopilot.AutopilotStatusReport.JobHealth> health) {
         Long userId = config.getUser().getId();
 
         List<Position> activePositions = positionRepository.findByUserIdAndStatus(userId, PositionStatus.ACTIVE);
@@ -186,6 +198,10 @@ public class DailyScheduler {
                    .append("  ").append(outcome)
                    .append("  ₹").append(signed(p.getRealisedPnl()));
             }
+        }
+
+        if (!health.isEmpty()) {
+            msg.append("\n\n").append(autopilotStatus.block(config, health));
         }
 
         notificationService.notifyUser(userId, msg.toString());

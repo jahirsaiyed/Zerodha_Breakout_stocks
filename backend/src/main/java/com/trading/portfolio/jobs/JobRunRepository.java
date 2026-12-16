@@ -11,6 +11,8 @@ public interface JobRunRepository extends JpaRepository<JobRun, Long> {
     long countByJobAndOutcomeAndRanAtBetween(String job, JobRun.Outcome outcome,
                                              LocalDateTime from, LocalDateTime to);
 
+    long countByJobAndRanAtBetween(String job, LocalDateTime from, LocalDateTime to);
+
     boolean existsByJobAndOutcomeAndRanAtAfter(String job, JobRun.Outcome outcome, LocalDateTime after);
 
     @Modifying
