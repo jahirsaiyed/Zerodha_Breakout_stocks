@@ -105,7 +105,8 @@ public class PortfolioEventListener {
         String msg = "Alert: unmanaged position detected\n"
                 + "Symbol: " + event.symbol() + "\n"
                 + "Qty: " + event.quantity() + "\n"
-                + "LTP: " + format(event.lastPrice());
+                + "LTP: " + format(event.lastPrice()) + "\n"
+                + "Keeping it outside the app? Reply /ignore " + event.symbol() + " to stop these alerts.";
         notifications.notifyUser(event.userId(), msg);
     }
 

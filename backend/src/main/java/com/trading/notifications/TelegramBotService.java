@@ -215,6 +215,8 @@ public class TelegramBotService {
             case "/skip"      -> autopilotCommands.skip(userId, arg);
             case "/unskip"    -> autopilotCommands.unskip(userId, arg);
             case "/cancel"    -> autopilotCommands.cancel(userId, arg);
+            case "/ignore"    -> autopilotCommands.ignore(userId, arg);
+            case "/unignore"  -> autopilotCommands.unignore(userId, arg);
             case "/help", "/start" -> HELP;
             default           -> "Unknown command. " + HELP;
         };
@@ -223,7 +225,7 @@ public class TelegramBotService {
     }
 
     static final long MAX_COMMAND_AGE_SECONDS = 300;
-    private static final java.util.Set<String> MUTATING_COMMANDS = java.util.Set.of("/skip", "/unskip", "/cancel");
+    private static final java.util.Set<String> MUTATING_COMMANDS = java.util.Set.of("/skip", "/unskip", "/cancel", "/ignore", "/unignore");
 
     static final String HELP = """
             Commands:
@@ -232,7 +234,8 @@ public class TelegramBotService {
             /summary — closed-trade P&L
             /status — bot status
             /skip 45 — don't auto-trade signal #45 for you (/unskip 45 to undo)
-            /cancel 123 — cancel unfilled order #123""";
+            /cancel 123 — cancel unfilled order #123
+            /ignore INFY — no unmanaged-holding alerts for INFY (/unignore INFY to undo)""";
 
     // ── Command handlers ──────────────────────────────────────────────────────
 

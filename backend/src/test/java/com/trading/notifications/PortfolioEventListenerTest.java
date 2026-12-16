@@ -142,6 +142,6 @@ class PortfolioEventListenerTest {
         ArgumentCaptor<String> msgCaptor = ArgumentCaptor.forClass(String.class);
         verify(notifications).notifyUser(eq(1L), msgCaptor.capture());
         String msg = msgCaptor.getValue();
-        assertThat(msg).contains("HDFC").contains("10").contains("1800.50");
+        assertThat(msg).contains("HDFC").contains("10").contains("1800.50").contains("/ignore HDFC");
     }
 }
