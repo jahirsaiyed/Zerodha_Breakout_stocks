@@ -348,6 +348,16 @@ class HoldingsReconcilerTest {
         verifyNoInteractions(broker);
     }
 
+    @Test
+    @DisplayName("mode parsing: case-insensitive, unknown or blank values fall back to REPORT")
+    void parseMode_fallsBackToReport() {
+        assertThat(HoldingsReconciler.parseMode(" apply ")).isEqualTo(Mode.APPLY);
+        assertThat(HoldingsReconciler.parseMode("report")).isEqualTo(Mode.REPORT);
+        assertThat(HoldingsReconciler.parseMode("ON")).isEqualTo(Mode.REPORT);
+        assertThat(HoldingsReconciler.parseMode("")).isEqualTo(Mode.REPORT);
+        assertThat(HoldingsReconciler.parseMode(null)).isEqualTo(Mode.REPORT);
+    }
+
     // ── schedule & daily line ─────────────────────────────────────────────────
 
     @Nested

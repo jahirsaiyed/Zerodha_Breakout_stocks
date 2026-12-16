@@ -53,7 +53,8 @@ public class HoldingsReconciler {
 
     public enum Mode { REPORT, APPLY }
 
-    private static final Duration LOCK_WAIT = Duration.ofSeconds(60);
+    /** Short: every user is reconciled on the single scheduler thread; a skipped user is retried next run. */
+    private static final Duration LOCK_WAIT = Duration.ofSeconds(10);
 
     private final PortfolioDbService db;
     private final BrokerAdapterFactory brokerAdapterFactory;
@@ -73,7 +74,7 @@ public class HoldingsReconciler {
                               NotificationService notifications, MarketHours marketHours,
                               @Value("${autopilot.holdings-reconcile.mode:REPORT}") String mode) {
         this(db, brokerAdapterFactory, engine, tradeLock, notifications, marketHours,
-                Clock.system(MarketHours.IST), Mode.valueOf(mode.trim().toUpperCase()));
+                Clock.system(MarketHours.IST), parseMode(mode));
     }
 
     HoldingsReconciler(PortfolioDbService db, BrokerAdapterFactory brokerAdapterFactory,
@@ -89,6 +90,16 @@ public class HoldingsReconciler {
         this.clock = clock;
         this.mode = mode;
         log.info("[HOLDINGS] reconciler mode={}", mode);
+    }
+
+    /** Unknown values fall back to REPORT (never silently to APPLY) instead of failing startup. */
+    static Mode parseMode(String value) {
+        try {
+            return Mode.valueOf(value.trim().toUpperCase(java.util.Locale.ROOT));
+        } catch (IllegalArgumentException | NullPointerException e) {
+            log.warn("[HOLDINGS] unknown autopilot.holdings-reconcile.mode '{}' — using REPORT", value);
+            return Mode.REPORT;
+        }
     }
 
     /** :10 and :40 past each hour, 09:40–15:10 IST (offset from the :00/:30 GTT reconcile). */

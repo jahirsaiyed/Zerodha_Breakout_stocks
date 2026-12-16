@@ -9,6 +9,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
+import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -26,11 +27,15 @@ public class BulkOrderService {
 
     private final PortfolioEngine engine;
     private final PortfolioDbService db;
+    private final UserTradeLock tradeLock;
+
+    /** One lock wait for the whole batch (the per-signal calls re-enter it), so N signals can't wait N × 15 s. */
+    private static final Duration BATCH_LOCK_WAIT = Duration.ofSeconds(15);
 
     public BulkSignalResult placeOrders(UserConfig config, List<Long> signalIds) {
         log.info("[BULK-ENTRY] user={} placing orders for {} signals", config.getUser().getId(), signalIds.size());
         AtomicBoolean tokenExpired = new AtomicBoolean(false);
-        return BulkRunner.run(signalIds,
+        return tradeLock.callOrThrow(config.getUser().getId(), BATCH_LOCK_WAIT, () -> BulkRunner.run(signalIds,
                 id -> db.getSignalById(id).map(Signal::getSymbol).orElse(null),
                 id -> {
                     // Once Zerodha rejects the session, every later call would fail the same way: skip them.
@@ -41,6 +46,6 @@ public class BulkOrderService {
                         tokenExpired.set(true);
                         throw e;
                     }
-                });
+                }));
     }
 }

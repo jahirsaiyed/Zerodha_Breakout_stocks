@@ -42,8 +42,11 @@ public class PortfolioEngine {
             List.of(PositionStatus.PENDING_ENTRY, PositionStatus.ACTIVE);
     private static final String ALREADY_CLOSED_MESSAGE = "You already traded and closed this signal";
 
-    /** Scheduled loop: wait this long for a user's lock before skipping them this tick. */
-    private static final Duration SCHEDULED_LOCK_WAIT = Duration.ofSeconds(60);
+    /**
+     * Scheduled loop: wait this long for a user's lock before skipping them this tick. Kept short because
+     * all users share the single scheduler thread; a skipped user is picked up at the next tick.
+     */
+    private static final Duration SCHEDULED_LOCK_WAIT = Duration.ofSeconds(10);
     /** HTTP Trade requests: kept under the Vercel /api proxy timeout so the user sees a clean 409. */
     private static final Duration MANUAL_LOCK_WAIT = Duration.ofSeconds(15);
 
