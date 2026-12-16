@@ -105,6 +105,14 @@ export function SignalsPage() {
     staleTime: 30_000,
   })
 
+  // Signals this user told autopilot not to trade (per user; manual Trade still works).
+  const { data: skippedIds = [] } = useQuery<number[]>({
+    queryKey: ['signal-skips'],
+    queryFn: () => api.get('/signals/skips').then(r => r.data.data),
+    staleTime: 30_000,
+  })
+  const skippedSignalIds = useMemo(() => new Set(skippedIds), [skippedIds])
+
   const occupiedSignalIds = useMemo(() => new Set(
     positions
       .filter(p => p.status === 'PENDING_ENTRY' || p.status === 'ACTIVE')
@@ -194,6 +202,12 @@ export function SignalsPage() {
       setNotice(null)
     },
     onError: e => setNotice({ kind: 'error', title: apiError(e, 'Failed to cancel signal') }),
+  })
+
+  const toggleSkip = useMutation({
+    mutationFn: ({ id, skip }: { id: number; skip: boolean }) =>
+      skip ? api.post(`/signals/${id}/skip`) : api.delete(`/signals/${id}/skip`),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['signal-skips'] }),
   })
 
   const syncNow = useMutation({
@@ -427,6 +441,12 @@ export function SignalsPage() {
                   </td>
                   <td className="px-3 py-2.5">
                     <span className="font-semibold text-gray-900">{sig.symbol}</span>
+                    {active && !hasPosition && !isClosed && skippedSignalIds.has(sig.id) && (
+                      <span title="Autopilot won't trade this signal for you"
+                            className="ml-1.5 rounded bg-amber-50 px-1.5 py-0.5 text-[10px] font-medium text-amber-700">
+                        Skipped
+                      </span>
+                    )}
                     <span className="mt-0.5 block font-mono text-xs text-gray-400">
                       {new Date(sig.addedAt).toLocaleDateString('en-IN')}
                     </span>
@@ -489,6 +509,8 @@ export function SignalsPage() {
           quote={quotesMap.get(openSignal.id)}
           hasPosition={occupiedSignalIds.has(openSignal.id)}
           isClosed={!occupiedSignalIds.has(openSignal.id) && closedSignalIds.has(openSignal.id)}
+          isSkipped={skippedSignalIds.has(openSignal.id)}
+          onToggleSkip={() => toggleSkip.mutate({ id: openSignal.id, skip: !skippedSignalIds.has(openSignal.id) })}
           onClose={() => setOpenId(null)}
           onTrade={() => { setOpenId(null); setTradeSignal(openSignal) }}
           onRecordManual={() => { setOpenId(null); setManualSignal(openSignal) }}

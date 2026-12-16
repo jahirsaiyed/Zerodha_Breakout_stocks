@@ -10,16 +10,19 @@ interface SignalDrawerProps {
   hasPosition: boolean
   /** The user already traded and closed this signal, so it can't be traded again. */
   isClosed: boolean
+  /** The user chose not to auto-trade this signal; manual Trade still works. */
+  isSkipped: boolean
   onClose: () => void
   onTrade: () => void
   onRecordManual: () => void
   onEdit: () => void
   onCancel: () => void
+  onToggleSkip: () => void
 }
 
 /** Side panel with every detail of one signal, and the same actions as its table row. */
 export function SignalDrawer({
-  signal: s, quote, hasPosition, isClosed, onClose, onTrade, onRecordManual, onEdit, onCancel,
+  signal: s, quote, hasPosition, isClosed, isSkipped, onClose, onTrade, onRecordManual, onEdit, onCancel, onToggleSkip,
 }: SignalDrawerProps) {
   const entry = Number(s.entryPrice)
   const stop = Number(s.stopLoss)
@@ -38,6 +41,7 @@ export function SignalDrawer({
         <Badge label={source.label} variant={source.variant} />
         {active && hasPosition && <Badge label="Ordered" variant="indigo" />}
         {active && isClosed && <Badge label="Closed" variant="gray" />}
+        {active && isSkipped && !hasPosition && !isClosed && <Badge label="Auto-trade skipped" variant="yellow" />}
         {active && quote?.rank != null && <Badge label={`Rank #${quote.rank}`} variant="gray" />}
       </div>
 
@@ -83,6 +87,11 @@ export function SignalDrawer({
               <button onClick={onRecordManual} title="Record a trade you already placed manually in Zerodha"
                       className="rounded-lg border border-amber-200 bg-surface px-3.5 py-2 text-sm font-medium text-amber-700 hover:bg-amber-50">
                 Record Manual
+              </button>
+              <button onClick={onToggleSkip}
+                      title={isSkipped ? 'Let autopilot trade this signal again' : "Autopilot won't trade this signal for you; manual Trade still works"}
+                      className="rounded-lg border border-gray-200 px-3.5 py-2 text-sm text-gray-600 hover:border-amber-200 hover:bg-amber-50 hover:text-amber-700">
+                {isSkipped ? 'Allow auto-trade' : 'Skip auto-trade'}
               </button>
             </>
           )}
