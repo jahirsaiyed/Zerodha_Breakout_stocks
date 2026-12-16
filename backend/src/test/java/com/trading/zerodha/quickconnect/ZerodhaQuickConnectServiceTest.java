@@ -52,7 +52,7 @@ class ZerodhaQuickConnectServiceTest {
     void issueLink_storesHash() {
         String link = service.issueLink(7L);
 
-        assertThat(link).startsWith("https://app.example.com/zerodha/quick-connect?t=");
+        assertThat(link).startsWith("https://app.example.com/zerodha/quick-connect#t=");
         String raw = link.substring(link.indexOf("t=") + 2);
         assertThat(raw).hasSizeGreaterThanOrEqualTo(43);
         ArgumentCaptor<ZerodhaConnectToken> saved = ArgumentCaptor.forClass(ZerodhaConnectToken.class);
@@ -122,7 +122,25 @@ class ZerodhaQuickConnectServiceTest {
         when(tokens.consume(anyString(), any())).thenReturn(0);
 
         assertThatThrownBy(() -> service.start(RAW)).isInstanceOf(InvalidQuickConnectLinkException.class);
-        verify(auth, never()).initiate(anyLong());
+    }
+
+    @Test
+    @DisplayName("start doesn't use the link up when Kite login can't be started")
+    void start_initiateFails_linkKept() {
+        stored(NOW.plusMinutes(10), null);
+        when(auth.initiate(7L)).thenThrow(new IllegalStateException("API key missing"));
+
+        assertThatThrownBy(() -> service.start(RAW)).isInstanceOf(IllegalStateException.class);
+        verify(tokens, never()).consume(anyString(), any());
+    }
+
+    @Test
+    @DisplayName("browser binding is per link and never equals the link itself")
+    void browserBinding_perLink() {
+        assertThat(ZerodhaQuickConnectService.browserBinding("a"))
+                .isEqualTo(ZerodhaQuickConnectService.browserBinding(" a "))
+                .isNotEqualTo(ZerodhaQuickConnectService.browserBinding("b"))
+                .isNotEqualTo(ZerodhaQuickConnectService.sha256("a"));
     }
 
     @Test

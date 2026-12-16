@@ -1,6 +1,7 @@
 package com.trading.zerodha;
 
 import com.trading.broker.BrokerAdapterFactory;
+import com.trading.broker.KiteSession;
 import com.trading.broker.ZerodhaProperties;
 import com.trading.common.EncryptionUtil;
 import com.trading.users.UserConfig;
@@ -95,14 +96,42 @@ public class ZerodhaAuthService {
                     "Zerodha API credentials are not configured on the server. Contact the administrator.");
         }
 
-        String accessToken = brokerAdapterFactory.exchangeToken(apiKey, apiSecret, requestToken);
+        KiteSession session = brokerAdapterFactory.exchangeToken(apiKey, apiSecret, requestToken);
+        requireSameZerodhaAccount(config, session);
 
-        config.setZerodhaAccessToken(encryptionUtil.encrypt(accessToken));
+        config.setZerodhaAccessToken(encryptionUtil.encrypt(session.accessToken()));
+        config.setZerodhaUserId(session.userId());
         config.setZerodhaConnected(true);
         userConfigRepository.save(config);
 
         log.info("Zerodha OAuth completed successfully for userId={}", state.userId());
         events.publishEvent(new com.trading.zerodha.events.ZerodhaConnectedEvent(state.userId()));
+    }
+
+    /**
+     * Refuses a login whose Zerodha account is not this user's: one already connected to another app
+     * user, or a different one from the account this user connected before (Disconnect resets that).
+     * Stops a forged or hijacked login from putting someone's broker session in the wrong account.
+     */
+    private void requireSameZerodhaAccount(UserConfig config, KiteSession session) {
+        Long userId = config.getUser().getId();
+        String kiteId = session.userId();
+        if (kiteId == null || kiteId.isBlank()) {
+            throw new IllegalStateException("Zerodha didn't say which account logged in — please try again.");
+        }
+        if (config.getZerodhaUserId() != null && !config.getZerodhaUserId().equals(kiteId)) {
+            log.warn("[ZERODHA] userId={} refused: logged in as {} but connected account is different",
+                    userId, session.maskedUserId());
+            throw new IllegalStateException("That Zerodha account isn't the one connected to your app account. "
+                    + "Disconnect in Settings first to switch accounts.");
+        }
+        userConfigRepository.findByZerodhaUserId(kiteId)
+                .filter(other -> !other.getUser().getId().equals(userId))
+                .ifPresent(other -> {
+                    log.warn("[ZERODHA] userId={} refused: account {} is connected to another app user",
+                            userId, session.maskedUserId());
+                    throw new IllegalStateException("That Zerodha account is connected to another app user.");
+                });
     }
 
     // ── Status ────────────────────────────────────────────────────────────────
@@ -122,6 +151,7 @@ public class ZerodhaAuthService {
         UserConfig config = userConfigRepository.findByUser_Id(userId)
                 .orElseThrow(() -> new IllegalStateException("No user config for userId=" + userId));
         config.setZerodhaAccessToken(null);
+        config.setZerodhaUserId(null); // the next login may be a different Zerodha account
         config.setZerodhaConnected(false);
         userConfigRepository.save(config);
         log.info("Zerodha disconnected for userId={}", userId);

@@ -383,6 +383,11 @@ public class ZerodhaApiClient {
     // ── Token refresh ────────────────────────────────────────────────────────
 
     public String refreshAccessToken(String apiKey, String apiSecret, String requestToken) {
+        return createSession(apiKey, apiSecret, requestToken).accessToken();
+    }
+
+    /** Exchanges a request_token for a session; Kite also says which client the session belongs to. */
+    public KiteSession createSession(String apiKey, String apiSecret, String requestToken) {
         String checksum = sha256(apiKey + requestToken + apiSecret);
         MultiValueMap<String, String> form = new LinkedMultiValueMap<>();
         form.add("api_key", apiKey);
@@ -398,7 +403,7 @@ public class ZerodhaApiClient {
                 new HttpEntity<>(form, headers), JsonNode.class);
 
         JsonNode data = parseResponse(response);
-        return data.path("access_token").asText();
+        return new KiteSession(data.path("access_token").asText(), data.path("user_id").asText(""));
     }
 
     // ── HTTP helpers ─────────────────────────────────────────────────────────

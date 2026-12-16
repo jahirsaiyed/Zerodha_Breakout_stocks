@@ -1,11 +1,22 @@
 import { useEffect, useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { Link, useLocation, useSearchParams } from 'react-router-dom'
+import { isAxiosError } from 'axios'
 import { useQuery } from '@tanstack/react-query'
 import api from '../lib/api'
 import { AuthShell, authButtonCls } from '../components/auth/AuthShell'
 
 const TOTP_STEP_SECONDS = 30
 const linkCls = 'font-medium text-accent-600 hover:text-accent-700'
+
+/** The link token: after '#' in reminder links (never sent to servers), or ?t= as a fallback. */
+export function linkToken(hash: string, search: URLSearchParams): string {
+  return new URLSearchParams(hash.replace(/^#/, '')).get('t') ?? search.get('t') ?? ''
+}
+
+/** Only the server's "bad link" answer means expired; network errors and 5xx/429 are retried. */
+function isBadLink(error: unknown): boolean {
+  return isAxiosError(error) && error.response?.status === 400
+}
 
 /** Seconds left in the current 30-second TOTP window. */
 export function secondsLeftInStep(nowMs: number): number {
@@ -48,7 +59,8 @@ function OutcomeNotice({ connected }: { connected: boolean }) {
  */
 export function QuickConnectPage() {
   const [searchParams] = useSearchParams()
-  const token = searchParams.get('t') ?? ''
+  const { hash } = useLocation()
+  const token = linkToken(hash, searchParams)
   const expired = searchParams.get('error') === 'expired'
   const outcome = searchParams.get('zerodha')
   const [now, setNow] = useState(() => Date.now())
@@ -66,7 +78,7 @@ export function QuickConnectPage() {
       return (res.data?.data?.code as string | undefined) ?? null
     },
     enabled: !!token && !expired && !outcome,
-    retry: false,
+    retry: (count, error) => !isBadLink(error) && count < 2,
     refetchOnWindowFocus: true,
     // Refetch just after the next 30-second boundary, when the code changes.
     refetchInterval: () => (secondsLeftInStep(Date.now()) + 1) * 1000,
@@ -75,7 +87,7 @@ export function QuickConnectPage() {
   useEffect(() => setCopied(false), [totp.data])
 
   if (outcome === 'connected' || outcome === 'error') return <OutcomeNotice connected={outcome === 'connected'} />
-  if (!token || expired || totp.isError) return <ExpiredNotice />
+  if (!token || expired || isBadLink(totp.error)) return <ExpiredNotice />
 
   const copy = async () => {
     if (!totp.data) return
@@ -95,6 +107,8 @@ export function QuickConnectPage() {
           <h2 id="totp-heading" className="font-medium text-gray-900">1. Your TOTP code</h2>
           {totp.isPending ? (
             <p className="text-gray-400">Loading…</p>
+          ) : totp.isError && totp.data === undefined ? (
+            <p role="status">Couldn't load the code — check your connection. It retries automatically.</p>
           ) : totp.data ? (
             <div className="flex items-center gap-3">
               <output aria-label="TOTP code" className="font-mono text-3xl tracking-[0.25em] text-gray-900">

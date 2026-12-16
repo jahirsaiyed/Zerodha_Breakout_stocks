@@ -1868,12 +1868,11 @@ class PortfolioEngineTest {
     @Test
     @DisplayName("runCoreLoopForUserId: skipped while the user's trade lock is held")
     void runCoreLoopForUserId_lockBusy_skips() {
-        userConfig.setZerodhaConnected(true);
-        when(db.getUserConfigByUserId(1L)).thenReturn(Optional.of(userConfig));
         doReturn(false).when(tradeLock).tryRun(eq(1L), any(), any());
 
         engine.runCoreLoopForUserId(1L);
 
+        verify(db, never()).getUserConfigByUserId(anyLong()); // config is read inside the lock
         verifyNoInteractions(brokerAdapterFactory);
     }
 

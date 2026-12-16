@@ -80,13 +80,14 @@ class ZerodhaAuthServiceTest {
         when(props.getApiKey()).thenReturn("serverApiKey");
         when(props.getApiSecret()).thenReturn("serverApiSecret");
         when(brokerAdapterFactory.exchangeToken("serverApiKey", "serverApiSecret", "reqToken123"))
-                .thenReturn("accessToken");
+                .thenReturn(new com.trading.broker.KiteSession("accessToken", "AB1234"));
         when(encryptionUtil.encrypt("accessToken")).thenReturn("encryptedAccessToken");
 
         zerodhaAuthService.complete(init.nonce(), "reqToken123");
 
         assertThat(config.getZerodhaConnected()).isTrue();
         assertThat(config.getZerodhaAccessToken()).isEqualTo("encryptedAccessToken");
+        assertThat(config.getZerodhaUserId()).isEqualTo("AB1234");
         verify(userConfigRepository).save(config);
         verify(events).publishEvent(new com.trading.zerodha.events.ZerodhaConnectedEvent(1L));
     }
@@ -110,6 +111,67 @@ class ZerodhaAuthServiceTest {
         assertThat(zerodhaAuthService.isConnected(1L)).isFalse();
     }
 
+    /** Runs initiate + complete for user 1 whose config is {@code config}, with Kite saying {@code kiteId}. */
+    private void completeAs(UserConfig config, String kiteId) {
+        when(userConfigRepository.findByUser_Id(1L)).thenReturn(Optional.of(config));
+        when(props.getApiKey()).thenReturn("serverApiKey");
+        when(props.getApiSecret()).thenReturn("serverApiSecret");
+        when(props.getLoginBaseUrl()).thenReturn("https://kite.zerodha.com/connect/login?v=3&api_key=");
+        String nonce = zerodhaAuthService.initiate(1L).nonce();
+        when(brokerAdapterFactory.exchangeToken(anyString(), anyString(), anyString()))
+                .thenReturn(new com.trading.broker.KiteSession("accessToken", kiteId));
+        zerodhaAuthService.complete(nonce, "req");
+    }
+
+    @Test
+    @DisplayName("complete refuses a different Zerodha account than the one this user connected")
+    void complete_differentAccount_refused() {
+        UserConfig config = baseConfig();
+        config.setZerodhaUserId("AB1234");
+
+        assertThatThrownBy(() -> completeAs(config, "XY9999"))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("Disconnect in Settings first");
+        assertThat(config.getZerodhaUserId()).isEqualTo("AB1234");
+        verify(userConfigRepository, never()).save(any());
+        verify(events, never()).publishEvent(any());
+    }
+
+    @Test
+    @DisplayName("complete refuses a Zerodha account already connected to another app user")
+    void complete_accountOfAnotherUser_refused() {
+        UserConfig other = UserConfig.builder()
+                .user(com.trading.users.User.builder().id(2L).build()).zerodhaUserId("XY9999").build();
+        when(userConfigRepository.findByZerodhaUserId("XY9999")).thenReturn(Optional.of(other));
+
+        assertThatThrownBy(() -> completeAs(baseConfig(), "XY9999"))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("another app user");
+        verify(userConfigRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("complete refuses a session that doesn't name its Zerodha account")
+    void complete_noKiteUserId_refused() {
+        assertThatThrownBy(() -> completeAs(baseConfig(), ""))
+                .isInstanceOf(IllegalStateException.class);
+        verify(userConfigRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("complete accepts the same account again (daily reconnect)")
+    void complete_sameAccount_ok() {
+        UserConfig config = baseConfig();
+        config.setZerodhaUserId("AB1234");
+        when(encryptionUtil.encrypt("accessToken")).thenReturn("enc");
+        when(userConfigRepository.findByZerodhaUserId("AB1234")).thenReturn(Optional.of(config));
+
+        completeAs(config, "AB1234");
+
+        assertThat(config.getZerodhaConnected()).isTrue();
+        verify(userConfigRepository).save(config);
+    }
+
     @Test
     @DisplayName("disconnect: clears access token and sets connected=false")
     void disconnect_clearsTokenAndSetsConnectedFalse() {
@@ -118,8 +180,10 @@ class ZerodhaAuthServiceTest {
         config.setZerodhaConnected(true);
         when(userConfigRepository.findByUser_Id(1L)).thenReturn(Optional.of(config));
 
+        config.setZerodhaUserId("AB1234");
         zerodhaAuthService.disconnect(1L);
 
+        assertThat(config.getZerodhaUserId()).isNull();
         assertThat(config.getZerodhaAccessToken()).isNull();
         assertThat(config.getZerodhaConnected()).isFalse();
         verify(userConfigRepository).save(config);

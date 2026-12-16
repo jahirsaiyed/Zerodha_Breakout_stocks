@@ -47,6 +47,7 @@ public class PortfolioEngine {
      * all users share the single scheduler thread; a skipped user is picked up at the next tick.
      */
     private static final Duration SCHEDULED_LOCK_WAIT = Duration.ofSeconds(10);
+    private static final Duration CATCH_UP_LOCK_WAIT = Duration.ofSeconds(1);
     /** HTTP Trade requests: kept under the Vercel /api proxy timeout so the user sees a clean 409. */
     private static final Duration MANUAL_LOCK_WAIT = Duration.ofSeconds(15);
 
@@ -82,14 +83,18 @@ public class PortfolioEngine {
 
     /** One user's trade run (e.g. the catch-up right after they connect Zerodha); same lock and rules. */
     public void runCoreLoopForUserId(Long userId) {
-        UserConfig config = db.getUserConfigByUserId(userId).orElse(null);
-        if (config == null || !Boolean.TRUE.equals(config.getZerodhaConnected())) {
-            log.info("[TRADE] user={} catch-up skipped — not connected", userId);
-            return;
-        }
         try {
-            if (!tradeLock.tryRun(userId, SCHEDULED_LOCK_WAIT, () -> runCoreLoopForUser(config))) {
-                log.info("[TRADE] user={} catch-up skipped — loop already running", userId);
+            // Short wait: this runs on the shared scheduler thread, and a busy lock means a run is under way.
+            boolean ran = tradeLock.tryRun(userId, CATCH_UP_LOCK_WAIT, () -> {
+                UserConfig config = db.getUserConfigByUserId(userId).orElse(null);
+                if (config == null || !Boolean.TRUE.equals(config.getZerodhaConnected())) {
+                    log.info("[TRADE] user={} catch-up skipped — not connected", userId);
+                    return;
+                }
+                runCoreLoopForUser(config);
+            });
+            if (!ran) {
+                log.info("[TRADE] user={} catch-up skipped — another run holds the lock", userId);
             }
         } catch (BrokerTokenException e) {
             log.warn("[TRADE] user={} catch-up skipped — token expired", userId);

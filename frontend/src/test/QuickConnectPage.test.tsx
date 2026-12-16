@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach } from 'vitest'
 import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Routes, Route } from 'react-router-dom'
-import { QuickConnectPage, secondsLeftInStep } from '../pages/QuickConnectPage'
+import { QuickConnectPage, linkToken, secondsLeftInStep } from '../pages/QuickConnectPage'
 import { renderWithAuth } from './helpers'
 import api from '../lib/api'
 import { isSignedOutPath } from '../lib/api'
@@ -17,6 +17,10 @@ vi.mock('../lib/api', async (importOriginal) => {
 
 const mockPost = () => api.post as ReturnType<typeof vi.fn>
 
+/** What axios rejects with for an HTTP error status. */
+const httpError = (status: number) =>
+  Object.assign(new Error(`HTTP ${status}`), { isAxiosError: true, response: { status } })
+
 function renderAt(path: string) {
   return renderWithAuth(
     <Routes>
@@ -28,6 +32,15 @@ function renderAt(path: string) {
 
 beforeEach(() => {
   vi.clearAllMocks()
+})
+
+describe('linkToken', () => {
+  it('reads the token after # (reminder links) and falls back to ?t=', () => {
+    expect(linkToken('#t=abc', new URLSearchParams())).toBe('abc')
+    expect(linkToken('', new URLSearchParams('t=xyz'))).toBe('xyz')
+    expect(linkToken('#t=abc', new URLSearchParams('t=xyz'))).toBe('abc')
+    expect(linkToken('', new URLSearchParams())).toBe('')
+  })
 })
 
 describe('secondsLeftInStep', () => {
@@ -47,7 +60,7 @@ describe('Quick connect page', () => {
   it('shows the TOTP code for the link and a form that posts the token to start', async () => {
     mockPost().mockResolvedValue({ data: { success: true, data: { code: '123456' } } })
 
-    renderAt('/zerodha/quick-connect?t=abc')
+    renderAt('/zerodha/quick-connect#t=abc')
 
     expect(await screen.findByLabelText('TOTP code')).toHaveTextContent('123456')
     expect(mockPost()).toHaveBeenCalledWith('/zerodha/quick-connect/totp', { token: 'abc' })
@@ -81,13 +94,24 @@ describe('Quick connect page', () => {
   })
 
   it('a rejected link shows the expired notice', async () => {
-    mockPost().mockRejectedValue({ response: { status: 400 } })
+    mockPost().mockRejectedValue(httpError(400))
 
-    renderAt('/zerodha/quick-connect?t=old')
+    renderAt('/zerodha/quick-connect#t=old')
 
     expect(await screen.findByRole('alert')).toHaveTextContent('This link has expired')
     expect(screen.queryByRole('button', { name: 'Open Kite login' })).not.toBeInTheDocument()
+    expect(mockPost()).toHaveBeenCalledTimes(1) // a bad link isn't retried
   })
+
+  it('a network error or busy server is not "expired": login stays available', async () => {
+    mockPost().mockRejectedValue(httpError(429))
+
+    renderAt('/zerodha/quick-connect#t=abc')
+
+    expect(await screen.findByText(/Couldn't load the code/, {}, { timeout: 6000 })).toBeInTheDocument()
+    expect(screen.queryByText('This link has expired')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Open Kite login' })).toBeInTheDocument()
+  }, 10_000)
 
   it('?error=expired (bounced back from start) and a missing token show the notice without calling the API', async () => {
     renderAt('/zerodha/quick-connect?error=expired')

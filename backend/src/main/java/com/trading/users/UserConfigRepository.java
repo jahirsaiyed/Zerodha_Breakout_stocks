@@ -11,6 +11,8 @@ public interface UserConfigRepository extends JpaRepository<UserConfig, Long> {
     List<UserConfig> findByZerodhaConnectedTrue();
     Optional<UserConfig> findByUser_Id(Long userId);
 
+    Optional<UserConfig> findByZerodhaUserId(String zerodhaUserId);
+
     @Query("SELECT c.user.id FROM UserConfig c WHERE c.autoAddInstagramSignals = true")
     List<Long> findUserIdsWithAutoAddInstagramSignals();
 

@@ -68,7 +68,8 @@ public class ZerodhaQuickConnectService {
                 .tokenHash(sha256(raw))
                 .expiresAt(now().plusMinutes(VALID_MINUTES))
                 .build());
-        return frontendUrl + "/zerodha/quick-connect?t=" + raw;
+        // After '#': browsers never send the fragment, so the token stays out of Vercel/proxy logs and Referer.
+        return frontendUrl + "/zerodha/quick-connect#t=" + raw;
     }
 
     /**
@@ -97,9 +98,18 @@ public class ZerodhaQuickConnectService {
         String hash = sha256(rawToken == null ? "" : rawToken.trim());
         ZerodhaConnectToken token = tokens.findByTokenHash(hash).orElseThrow(InvalidQuickConnectLinkException::new);
         requireActive(token.getUserId());
+        ZerodhaAuthService.OAuthInitResult result = zerodhaAuthService.initiate(token.getUserId()); // before using it up
         if (tokens.consume(hash, now()) != 1) throw new InvalidQuickConnectLinkException();
         log.info("[QUICK-CONNECT] link used, starting Kite login for userId={}", token.getUserId());
-        return zerodhaAuthService.initiate(token.getUserId());
+        return result;
+    }
+
+    /**
+     * Value of the browser-binding cookie set when the page first shows the code. /start requires it,
+     * so a link can only be started from the browser that opened it, never by a form on another site.
+     */
+    public static String browserBinding(String rawToken) {
+        return sha256("browser-binding:" + (rawToken == null ? "" : rawToken.trim()));
     }
 
     @Scheduled(cron = "0 20 3 * * *", zone = "Asia/Kolkata")

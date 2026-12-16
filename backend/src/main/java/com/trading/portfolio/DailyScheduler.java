@@ -101,7 +101,8 @@ public class DailyScheduler {
                     && !config.getTelegramChatId().isBlank();
             if (needsReconnect && hasTelegram) {
                 notificationService.notifyUser(config.getUser().getId(),
-                        reloginMessage(config.getUser().getId(), followUp));
+                        reloginMessage(config.getUser().getId(), followUp),
+                        "Connect Zerodha for today's trading — your one-tap link is in Telegram.");
                 reminded++;
             }
         }

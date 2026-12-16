@@ -26,11 +26,11 @@ public class BrokerAdapterFactory {
      * Exchanges a Zerodha request_token for an access_token using the user's API key and secret.
      * Used by the OAuth callback flow — the resulting token is then stored encrypted.
      */
-    public String exchangeToken(String apiKey, String apiSecret, String requestToken) {
+    public KiteSession exchangeToken(String apiKey, String apiSecret, String requestToken) {
         ZerodhaApiClient client = new ZerodhaApiClient(
                 apiKey, "", props.getBaseUrl(), props.getOrderBaseUrl(),
                 props.getConnectTimeoutMs(), props.getReadTimeoutMs());
-        return client.refreshAccessToken(apiKey, apiSecret, requestToken);
+        return client.createSession(apiKey, apiSecret, requestToken);
     }
 
     public BrokerAdapter forUser(UserConfig config) {

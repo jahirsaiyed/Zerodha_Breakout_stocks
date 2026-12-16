@@ -24,6 +24,7 @@ import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.AdditionalMatchers.and;
+import static org.mockito.AdditionalMatchers.not;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
@@ -63,7 +64,8 @@ class DailySchedulerTest {
         scheduler.sendReloginReminders();
 
         verify(notificationService).notifyUser(eq(1L), and(contains("Good morning"),
-                contains("https://app/zerodha/quick-connect?t=abc")));
+                contains("https://app/zerodha/quick-connect?t=abc")),
+                and(contains("Telegram"), not(contains("quick-connect")))); // push never carries the link
     }
 
     @Test
@@ -78,8 +80,8 @@ class DailySchedulerTest {
         scheduler.sendReloginFollowUps();
         scheduler.sendReloginFollowUps();
 
-        verify(notificationService).notifyUser(eq(1L), and(contains("still isn't connected"), contains("t=one")));
-        verify(notificationService).notifyUser(eq(1L), contains("t=two"));
+        verify(notificationService).notifyUser(eq(1L), and(contains("still isn't connected"), contains("t=one")), anyString());
+        verify(notificationService).notifyUser(eq(1L), contains("t=two"), anyString());
     }
 
     @Test
@@ -93,7 +95,7 @@ class DailySchedulerTest {
 
         scheduler.sendReloginReminders();
 
-        verify(notificationService).notifyUser(eq(1L), contains("Settings → Connect Zerodha"));
+        verify(notificationService).notifyUser(eq(1L), contains("Settings → Connect Zerodha"), anyString());
     }
 
     @Test
@@ -105,7 +107,7 @@ class DailySchedulerTest {
         scheduler.sendReloginReminders();
 
         verifyNoInteractions(quickConnect);
-        verify(notificationService, never()).notifyUser(anyLong(), anyString());
+        verify(notificationService, never()).notifyUser(anyLong(), anyString(), anyString());
     }
 
     @Test
@@ -117,7 +119,7 @@ class DailySchedulerTest {
 
         scheduler.sendReloginReminders();
 
-        verify(notificationService, never()).notifyUser(anyLong(), anyString());
+        verify(notificationService, never()).notifyUser(anyLong(), anyString(), anyString());
     }
 
     // ── sendDailySummary ──────────────────────────────────────────────────────

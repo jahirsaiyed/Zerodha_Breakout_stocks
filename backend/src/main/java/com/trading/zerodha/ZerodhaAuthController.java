@@ -68,6 +68,7 @@ public class ZerodhaAuthController {
 
         // Store nonce in a short-lived HttpOnly cookie so we can read it on callback
         addNonceCookie(response, result.nonce());
+        clearCookie(response, QUICK_COOKIE); // an abandoned one-tap login mustn't redirect this one
 
         response.sendRedirect(result.loginUrl());
     }
@@ -88,6 +89,7 @@ public class ZerodhaAuthController {
 
         if (!"success".equalsIgnoreCase(status) || request_token == null) {
             log.warn("Zerodha callback with non-success status: {}", status);
+            clearCookie(response, NONCE_COOKIE);
             response.sendRedirect(landing + "?zerodha=error");
             return;
         }

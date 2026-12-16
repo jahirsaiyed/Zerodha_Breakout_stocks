@@ -37,7 +37,12 @@ class QuickConnectControllerTest {
         mockMvc.perform(post("/api/zerodha/quick-connect/totp")
                         .contentType(MediaType.APPLICATION_JSON).content("{\"token\":\"tok\"}"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.code").value("123456"));
+                .andExpect(jsonPath("$.data.code").value("123456"))
+                .andExpect(header().string("Set-Cookie", org.hamcrest.Matchers.allOf(
+                        org.hamcrest.Matchers.containsString("zerodha_qc_bind="
+                                + ZerodhaQuickConnectService.browserBinding("tok")),
+                        org.hamcrest.Matchers.containsString("SameSite=Strict"),
+                        org.hamcrest.Matchers.containsString("HttpOnly"))));
     }
 
     @Test
@@ -57,7 +62,8 @@ class QuickConnectControllerTest {
         when(quickConnect.start("tok")).thenReturn(new ZerodhaAuthService.OAuthInitResult("n1", "https://kite.zerodha.com/connect/login?x=1"));
 
         mockMvc.perform(post("/api/zerodha/quick-connect/start")
-                        .contentType(MediaType.APPLICATION_FORM_URLENCODED).param("token", "tok"))
+                        .contentType(MediaType.APPLICATION_FORM_URLENCODED).param("token", "tok")
+                        .cookie(binding("tok")))
                 .andExpect(status().is3xxRedirection())
                 .andExpect(redirectedUrl("https://kite.zerodha.com/connect/login?x=1"))
                 .andExpect(header().string("Referrer-Policy", "no-referrer"))
@@ -74,8 +80,41 @@ class QuickConnectControllerTest {
         when(quickConnect.start("bad")).thenThrow(new InvalidQuickConnectLinkException());
 
         mockMvc.perform(post("/api/zerodha/quick-connect/start")
-                        .contentType(MediaType.APPLICATION_FORM_URLENCODED).param("token", "bad"))
+                        .contentType(MediaType.APPLICATION_FORM_URLENCODED).param("token", "bad")
+                        .cookie(binding("bad")))
                 .andExpect(redirectedUrl("https://app.example.com/zerodha/quick-connect?error=expired"))
                 .andExpect(cookie().doesNotExist("zerodha_oauth_nonce"));
+    }
+
+    private static jakarta.servlet.http.Cookie binding(String token) {
+        return new jakarta.servlet.http.Cookie("zerodha_qc_bind", ZerodhaQuickConnectService.browserBinding(token));
+    }
+
+    @Test
+    @DisplayName("POST /start from another site (no binding cookie) is refused before the link is touched")
+    void start_withoutBinding_refused() throws Exception {
+        when(zerodhaProperties.getFrontendUrl()).thenReturn("https://app.example.com");
+
+        mockMvc.perform(post("/api/zerodha/quick-connect/start")
+                        .contentType(MediaType.APPLICATION_FORM_URLENCODED).param("token", "tok"))
+                .andExpect(redirectedUrl("https://app.example.com/zerodha/quick-connect?error=expired"))
+                .andExpect(cookie().doesNotExist("zerodha_oauth_nonce"));
+        mockMvc.perform(post("/api/zerodha/quick-connect/start")
+                        .contentType(MediaType.APPLICATION_FORM_URLENCODED).param("token", "tok")
+                        .cookie(binding("some-other-link")))
+                .andExpect(redirectedUrl("https://app.example.com/zerodha/quick-connect?error=expired"));
+        org.mockito.Mockito.verifyNoInteractions(quickConnect);
+    }
+
+    @Test
+    @DisplayName("POST /start: an unexpected failure redirects to the page's error state, never raw JSON")
+    void start_unexpectedFailure_redirects() throws Exception {
+        when(zerodhaProperties.getFrontendUrl()).thenReturn("https://app.example.com");
+        when(quickConnect.start("tok")).thenThrow(new IllegalStateException("API key missing"));
+
+        mockMvc.perform(post("/api/zerodha/quick-connect/start")
+                        .contentType(MediaType.APPLICATION_FORM_URLENCODED).param("token", "tok")
+                        .cookie(binding("tok")))
+                .andExpect(redirectedUrl("https://app.example.com/zerodha/quick-connect?zerodha=error&reason=init_failed"));
     }
 }

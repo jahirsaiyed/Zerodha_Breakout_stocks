@@ -51,10 +51,18 @@ public class ConnectCatchUp {
         this.clock = clock;
     }
 
+    /**
+     * Runs after the callback commits. Nothing happens on the request thread: the Telegram message and the
+     * run go to the scheduler, so a slow Telegram can't delay the redirect and the message isn't sent from
+     * inside an already-committed transaction.
+     */
     @TransactionalEventListener(fallbackExecution = true)
     public void onConnected(ZerodhaConnectedEvent event) {
-        Long userId = event.userId();
         ZonedDateTime now = ZonedDateTime.now(clock).withZoneSameInstant(MarketHours.IST);
+        scheduler.schedule(() -> handle(event.userId(), now), now.toInstant());
+    }
+
+    private void handle(Long userId, ZonedDateTime now) {
         try {
             if (enabled && MarketHours.isOpen(now.plus(DELAY))) {
                 notifications.notifyUser(userId, "Zerodha connected. Autopilot is checking your signals now.");
