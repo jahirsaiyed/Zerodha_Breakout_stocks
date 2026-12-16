@@ -11,4 +11,5 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
     List<Order> findByUserId(Long userId);
     Page<Order> findByUserIdOrderByPlacedAtDesc(Long userId, Pageable pageable);
     java.util.Optional<Order> findFirstByPositionIdAndType(Long positionId, OrderType type);
+    java.util.Optional<Order> findFirstByZerodhaOrderId(String zerodhaOrderId);
 }

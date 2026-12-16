@@ -87,4 +87,28 @@ public class Position {
     @Builder.Default
     @Column(name = "exit_price_estimated", nullable = false)
     private boolean exitPriceEstimated = false;
+
+    /**
+     * Set when a closing-basis stop-loss check finds the stop breached. The position stays ACTIVE
+     * until Zerodha confirms the sell; {@code StopLossExitService} keeps retrying while this is set.
+     */
+    @Column(name = "sl_exit_due_at")
+    private LocalDateTime slExitDueAt;
+
+    /** The stop-loss sell order currently working at Zerodha, if any. */
+    @Column(name = "sl_exit_order_id")
+    private String slExitOrderId;
+
+    @Column(name = "sl_exit_placed_at")
+    private LocalDateTime slExitPlacedAt;
+
+    /** Failed stop-loss sell attempts (rejected, unfilled, or not placed). */
+    @Builder.Default
+    @Column(name = "sl_exit_attempts", nullable = false)
+    private int slExitAttempts = 0;
+
+    /** True once the user has been told the stop-loss exit is stuck, so the alert goes out once. */
+    @Builder.Default
+    @Column(name = "sl_exit_alerted", nullable = false)
+    private boolean slExitAlerted = false;
 }

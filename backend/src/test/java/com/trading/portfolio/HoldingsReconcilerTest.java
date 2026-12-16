@@ -121,6 +121,20 @@ class HoldingsReconcilerTest {
     }
 
     @Test
+    @DisplayName("a position whose stop-loss sell is working is left to the exit service")
+    void stopLossSellWorking_skipped() {
+        Position pos = suspected(position(10, "INFY", 12, "1500"), 0);
+        pos.setSlExitOrderId("SL1");
+        active(pos);
+        holdings(holding("TCS", 5, "3000"));
+
+        reconciler(Mode.APPLY).reconcileAll(false);
+
+        verify(db, never()).markExitSuspected(anyLong(), anyInt(), any());
+        verify(engine, never()).recordManualExit(anyLong(), any());
+    }
+
+    @Test
     @DisplayName("a previously suspected position that is held again has its suspicion cleared")
     void heldAgain_clearsSuspicion() {
         active(suspected(position(10, "INFY", 12, "1500"), 0));

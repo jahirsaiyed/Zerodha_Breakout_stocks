@@ -165,6 +165,11 @@ public class HoldingsReconciler {
         int differing = 0;
         for (Position pos : active) {
             if (unsettled.contains(pos.getId())) continue;
+            if (pos.getSlExitOrderId() != null) {
+                // The app's own stop-loss sell is working: StopLossExitService records how it fills.
+                log.info("[HOLDINGS] user={} pos={} skipped — stop-loss sell in progress", userId, pos.getId());
+                continue;
+            }
             if (perSymbol.get(pos.getSymbol()) > 1) {
                 log.warn("[HOLDINGS] user={} symbol={} has {} ACTIVE positions — skipped (ambiguous)",
                         userId, pos.getSymbol(), perSymbol.get(pos.getSymbol()));

@@ -146,6 +146,19 @@ class AutopilotStatusReportTest {
     }
 
     @Test
+    @DisplayName("stop-loss exits still unsold at the summary are listed with when they'll be retried")
+    void openStopLossExitsListed() {
+        com.trading.signals.Position pos = new com.trading.signals.Position();
+        pos.setSymbol("RELIANCE");
+        when(positions.findByUserIdAndStatusAndSlExitDueAtIsNotNull(1L, com.trading.signals.PositionStatus.ACTIVE))
+                .thenReturn(List.of(pos));
+
+        String block = report().block(config(true), List.of());
+
+        assertThat(block).contains("⚠ Stop-loss exits not yet sold: RELIANCE").contains("09:15");
+    }
+
+    @Test
     @DisplayName("auto orders are counted from IST midnight, expressed in the JVM's zone (UTC)")
     void autoOrdersFromIstMidnight() {
         AutopilotStatusReport report = report();

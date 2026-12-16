@@ -77,4 +77,21 @@ class ZerodhaApiClientParsingTest {
         assertThat(ZerodhaApiClient.parseTodaysExternalSells(orders, "INFY")).isEmpty();
         assertThat(ZerodhaApiClient.parseTodaysExternalSells(json("[]"), "INFY")).isEmpty();
     }
+
+    @Test
+    @DisplayName("live-or-filled orders by tag: exact tag only, cancelled and rejected ones left out")
+    void parseLiveOrFilledOrderIds() throws Exception {
+        JsonNode orders = json("""
+            [
+              {'order_id':'1','tag':'pos_10_sl','status':'CANCELLED'},
+              {'order_id':'2','tag':'pos_10_sl','status':'REJECTED'},
+              {'order_id':'3','tag':'pos_10_sl','status':'OPEN'},
+              {'order_id':'4','tag':'pos_10_sl','status':'COMPLETE'},
+              {'order_id':'5','tag':'pos_100_sl','status':'OPEN'},
+              {'order_id':'6','status':'OPEN'}
+            ]
+            """);
+        assertThat(ZerodhaApiClient.parseLiveOrFilledOrderIds(orders, "pos_10_sl")).containsExactly("3", "4");
+        assertThat(ZerodhaApiClient.parseLiveOrFilledOrderIds(json("[]"), "pos_10_sl")).isEmpty();
+    }
 }

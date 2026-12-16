@@ -101,6 +101,25 @@ public class PortfolioEventListener {
 
     @Async
     @EventListener
+    public void onExitAlert(ExitAlertEvent event) {
+        notifications.notifyForPosition(event.positionId(), "⚠ " + event.symbol() + "\n" + event.message());
+    }
+
+    @Async
+    @EventListener
+    public void onStopLossCheckSkipped(StopLossCheckSkippedEvent event) {
+        String msg = "⚠ " + capitalize(event.basis().name().toLowerCase()) + " stop-loss check skipped\n"
+                + event.positions() + " position(s) weren't checked because " + event.reason() + ".\n"
+                + "Check them against their stops in Kite.";
+        notifications.notifyUser(event.userId(), msg);
+    }
+
+    private static String capitalize(String s) {
+        return s.isEmpty() ? s : Character.toUpperCase(s.charAt(0)) + s.substring(1);
+    }
+
+    @Async
+    @EventListener
     public void onUnmanagedPosition(UnmanagedPositionEvent event) {
         String msg = "Alert: unmanaged position detected\n"
                 + "Symbol: " + event.symbol() + "\n"

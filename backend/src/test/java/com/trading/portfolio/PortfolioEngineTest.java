@@ -558,6 +558,52 @@ class PortfolioEngineTest {
                 .hasMessageContaining("99");
     }
 
+    @Test
+    @DisplayName("manualExit refuses while the app's stop-loss sell is working — no second sell")
+    void manualExit_stopLossSellWorking_refuses() {
+        Signal signal = buildSignal(1L, "RELIANCE", 2400, 2300, 2600);
+        Position pos = buildActivePosition(10L, user, "RELIANCE", signal, null, BigDecimal.valueOf(2410));
+        pos.setSlExitOrderId("SL1");
+        lenient().when(db.getPositionById(10L)).thenReturn(Optional.of(pos));
+        when(db.getActivePositions()).thenReturn(List.of(pos));
+
+        assertThatThrownBy(() -> engine.manualExit(10L))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("stop-loss sell");
+        verify(broker, never()).placeMarketSellOrder(anyString(), anyInt(), any(BigDecimal.class), anyString());
+    }
+
+    @Test
+    @DisplayName("quantity changes are refused while the app's stop-loss sell is working")
+    void recordRemoveQuantity_stopLossSellWorking_refuses() {
+        Signal signal = buildSignal(1L, "RELIANCE", 2400, 2300, 2600);
+        Position pos = buildActivePosition(10L, user, "RELIANCE", signal, null, BigDecimal.valueOf(2410));
+        pos.setSlExitOrderId("SL1");
+        when(db.getPositionById(10L)).thenReturn(Optional.of(pos));
+
+        assertThatThrownBy(() -> engine.recordRemoveQuantity(10L, 1, BigDecimal.valueOf(2250)))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("stop-loss sell");
+        verify(db, never()).adjustPositionQuantity(anyLong(), anyInt(), anyInt(), any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("recording an exit cancels the app's working stop-loss sell first")
+    void recordManualExit_cancelsWorkingStopLossSell() {
+        Signal signal = buildSignal(1L, "RELIANCE", 2400, 2300, 2600);
+        Position pos = buildActivePosition(10L, user, "RELIANCE", signal, null, BigDecimal.valueOf(2410));
+        pos.setSlExitOrderId("SL1");
+        when(db.getPositionById(10L)).thenReturn(Optional.of(pos));
+        when(db.getUserConfigByUserId(1L)).thenReturn(Optional.of(userConfig));
+        when(brokerAdapterFactory.forUser(userConfig)).thenReturn(broker);
+
+        engine.recordManualExit(10L, BigDecimal.valueOf(2250));
+
+        verify(broker).cancelOrder("SL1");
+        verify(db).endSlExitOrder(eq(10L), eq(OrderStatus.CANCELLED), anyString(), eq(0), isNull());
+        verify(db).closePosition(eq(10L), eq(PositionStatus.CLOSED_MANUAL), any(), any());
+    }
+
     // ── recordManualExit ─────────────────────────────────────────────────────
 
     @Test
@@ -923,130 +969,6 @@ class PortfolioEngineTest {
         assertThatThrownBy(() -> engine.confirmManualFill(99L, 4, BigDecimal.valueOf(410.50)))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("99");
-    }
-
-    // ── checkClosingBasisStopLoss ─────────────────────────────────────────────
-
-    @Test
-    @DisplayName("checkClosingBasisStopLoss triggers market sell when LTP is below stop-loss")
-    void checkClosingBasisStopLoss_ltpBelowSl_placesMarketSell() {
-        Signal signal = buildSignal(1L, "RELIANCE", 2400, 2300, 2600);
-        Position pos = buildActivePosition(10L, user, "RELIANCE", signal, "GTT456", BigDecimal.valueOf(2410));
-
-        when(db.getActivePositionsByBasis(StopLossBasis.DAILY)).thenReturn(List.of(pos));
-        when(db.getUserConfigByUserId(1L)).thenReturn(Optional.of(userConfig));
-        when(brokerAdapterFactory.forUser(userConfig)).thenReturn(broker);
-        when(broker.getQuotes(any())).thenReturn(Map.of("RELIANCE", BigDecimal.valueOf(2250))); // below SL 2300
-        when(broker.placeMarketSellOrder(eq("RELIANCE"), anyInt(), any(BigDecimal.class), anyString())).thenReturn("SELL999");
-
-        engine.checkClosingBasisStopLoss(StopLossBasis.DAILY);
-
-        verify(broker).cancelGttOrder("GTT456");
-        verify(broker).placeMarketSellOrder(eq("RELIANCE"), eq(4), eq(BigDecimal.valueOf(2250)), anyString());
-        verify(db).recordManualExitOrder(10L, "SELL999");
-        verify(db).closePosition(eq(10L), eq(PositionStatus.CLOSED_SL), any(), any());
-        verify(events).publishEvent(any(com.trading.portfolio.events.PositionClosedEvent.class));
-    }
-
-    @Test
-    @DisplayName("checkClosingBasisStopLoss does not sell when LTP is above stop-loss")
-    void checkClosingBasisStopLoss_ltpAboveSl_doesNothing() {
-        Signal signal = buildSignal(1L, "RELIANCE", 2400, 2300, 2600);
-        Position pos = buildActivePosition(10L, user, "RELIANCE", signal, "GTT456", BigDecimal.valueOf(2410));
-
-        when(db.getActivePositionsByBasis(StopLossBasis.DAILY)).thenReturn(List.of(pos));
-        when(db.getUserConfigByUserId(1L)).thenReturn(Optional.of(userConfig));
-        when(brokerAdapterFactory.forUser(userConfig)).thenReturn(broker);
-        when(broker.getQuotes(any())).thenReturn(Map.of("RELIANCE", BigDecimal.valueOf(2350))); // above SL 2300
-
-        engine.checkClosingBasisStopLoss(StopLossBasis.DAILY);
-
-        verify(broker, never()).placeMarketSellOrder(anyString(), anyInt(), any(BigDecimal.class), anyString());
-        verify(db, never()).closePosition(any(), any(), any(), any());
-    }
-
-    @Test
-    @DisplayName("checkClosingBasisStopLoss skips user when token expired")
-    void checkClosingBasisStopLoss_tokenExpired_skipsUser() {
-        Signal signal = buildSignal(1L, "RELIANCE", 2400, 2300, 2600);
-        Position pos = buildActivePosition(10L, user, "RELIANCE", signal, "GTT456", BigDecimal.valueOf(2410));
-
-        when(db.getActivePositionsByBasis(StopLossBasis.HOURLY)).thenReturn(List.of(pos));
-        when(db.getUserConfigByUserId(1L)).thenReturn(Optional.of(userConfig));
-        when(brokerAdapterFactory.forUser(userConfig)).thenThrow(new BrokerTokenException("expired"));
-
-        engine.checkClosingBasisStopLoss(StopLossBasis.HOURLY);
-
-        verify(db, never()).closePosition(any(), any(), any(), any());
-    }
-
-    @Test
-    @DisplayName("checkClosingBasisStopLoss returns early when no active positions")
-    void checkClosingBasisStopLoss_noPositions_returnsEarly() {
-        when(db.getActivePositionsByBasis(StopLossBasis.WEEKLY)).thenReturn(List.of());
-
-        engine.checkClosingBasisStopLoss(StopLossBasis.WEEKLY);
-
-        verify(db, never()).getUserConfigByUserId(anyLong());
-    }
-
-    @Test
-    @DisplayName("checkClosingBasisStopLoss uses breakeven SL when set, ignoring signal SL")
-    void checkClosingBasisStopLoss_breakevenSlSet_usesBreakevenNotSignalSl() {
-        // Signal SL = 2300, breakeven SL = 2410 (avg entry). LTP = 2380: above signal SL but below breakeven.
-        Signal signal = buildSignal(1L, "RELIANCE", 2400, 2300, 2600);
-        Position pos = buildActivePosition(10L, user, "RELIANCE", signal, null, BigDecimal.valueOf(2410));
-        pos.setBreakevenSl(BigDecimal.valueOf(2410)); // breakeven SL set after partial exit
-
-        when(db.getActivePositionsByBasis(StopLossBasis.DAILY)).thenReturn(List.of(pos));
-        when(db.getUserConfigByUserId(1L)).thenReturn(Optional.of(userConfig));
-        when(brokerAdapterFactory.forUser(userConfig)).thenReturn(broker);
-        when(broker.getQuotes(any())).thenReturn(Map.of("RELIANCE", BigDecimal.valueOf(2380))); // 2380 < breakeven 2410
-        when(broker.placeMarketSellOrder(eq("RELIANCE"), anyInt(), any(BigDecimal.class), anyString())).thenReturn("SELL_BREAKEVEN");
-
-        engine.checkClosingBasisStopLoss(StopLossBasis.DAILY);
-
-        // Should sell because LTP < breakevenSl, even though LTP > signal.stopLoss
-        verify(broker).placeMarketSellOrder(eq("RELIANCE"), eq(4), eq(BigDecimal.valueOf(2380)), anyString());
-        verify(db).closePosition(eq(10L), eq(PositionStatus.CLOSED_SL), any(), any());
-    }
-
-    @Test
-    @DisplayName("checkClosingBasisStopLoss falls back to LivePriceService when quotes fetch is permission-denied")
-    void checkClosingBasisStopLoss_quotesPermissionDenied_fallsBackToLivePrices() {
-        Signal signal = buildSignal(1L, "RELIANCE", 2400, 2300, 2600);
-        Position pos = buildActivePosition(10L, user, "RELIANCE", signal, "GTT456", BigDecimal.valueOf(2410));
-
-        when(db.getActivePositionsByBasis(StopLossBasis.DAILY)).thenReturn(List.of(pos));
-        when(db.getUserConfigByUserId(1L)).thenReturn(Optional.of(userConfig));
-        when(brokerAdapterFactory.forUser(userConfig)).thenReturn(broker);
-        when(broker.getQuotes(any())).thenThrow(new BrokerTokenException("Insufficient permission for that call."));
-        when(livePriceService.getLivePrices(eq(userConfig), eq(Set.of("RELIANCE"))))
-                .thenReturn(Map.of("RELIANCE", BigDecimal.valueOf(2250))); // below SL 2300
-        when(broker.placeMarketSellOrder(eq("RELIANCE"), anyInt(), any(BigDecimal.class), anyString())).thenReturn("SELL999");
-
-        engine.checkClosingBasisStopLoss(StopLossBasis.DAILY);
-
-        verify(broker).placeMarketSellOrder(eq("RELIANCE"), eq(4), eq(BigDecimal.valueOf(2250)), anyString());
-        verify(db).closePosition(eq(10L), eq(PositionStatus.CLOSED_SL), any(), any());
-    }
-
-    @Test
-    @DisplayName("checkClosingBasisStopLoss skips SL check only when both quotes and LivePriceService have no price")
-    void checkClosingBasisStopLoss_noPriceFromEitherSource_skipsSlCheckOnly() {
-        Signal signal = buildSignal(1L, "RELIANCE", 2400, 2300, 2600);
-        Position pos = buildActivePosition(10L, user, "RELIANCE", signal, "GTT456", BigDecimal.valueOf(2410));
-
-        when(db.getActivePositionsByBasis(StopLossBasis.DAILY)).thenReturn(List.of(pos));
-        when(db.getUserConfigByUserId(1L)).thenReturn(Optional.of(userConfig));
-        when(brokerAdapterFactory.forUser(userConfig)).thenReturn(broker);
-        when(broker.getQuotes(any())).thenThrow(new BrokerTokenException("Insufficient permission for that call."));
-        when(livePriceService.getLivePrices(eq(userConfig), eq(Set.of("RELIANCE")))).thenReturn(Map.of());
-
-        engine.checkClosingBasisStopLoss(StopLossBasis.DAILY);
-
-        verify(broker, never()).placeMarketSellOrder(anyString(), anyInt(), any(BigDecimal.class), anyString());
-        verify(db, never()).closePosition(any(), any(), any(), any());
     }
 
     // ── previewOrderForSignal ─────────────────────────────────────────────────

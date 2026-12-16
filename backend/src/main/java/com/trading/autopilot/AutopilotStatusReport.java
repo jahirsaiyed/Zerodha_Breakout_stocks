@@ -6,7 +6,9 @@ import com.trading.portfolio.PortfolioScheduler;
 import com.trading.portfolio.jobs.JobRun;
 import com.trading.portfolio.jobs.JobRunRepository;
 import com.trading.signals.EntrySource;
+import com.trading.signals.Position;
 import com.trading.signals.PositionRepository;
+import com.trading.signals.PositionStatus;
 import com.trading.users.UserConfig;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.scheduling.support.CronExpression;
@@ -86,6 +88,12 @@ public class AutopilotStatusReport {
         sb.append("Zerodha: ").append(connected ? "connected ✓" : "not connected ✗").append('\n');
         if (Boolean.TRUE.equals(config.getTradingPaused())) sb.append("Trading: paused\n");
         sb.append("Auto orders placed today: ").append(autoOrders).append('\n');
+        List<String> slDue = positions.findByUserIdAndStatusAndSlExitDueAtIsNotNull(
+                config.getUser().getId(), PositionStatus.ACTIVE).stream().map(Position::getSymbol).toList();
+        if (!slDue.isEmpty()) {
+            sb.append("⚠ Stop-loss exits not yet sold: ").append(String.join(", ", slDue))
+                    .append(" — the app retries from 09:15 on the next trading day.\n");
+        }
         sb.append("Runs: ");
         List<String> parts = new ArrayList<>();
         for (JobHealth h : health) parts.add(h.label().toLowerCase() + " " + h.ran() + "/" + h.expected());

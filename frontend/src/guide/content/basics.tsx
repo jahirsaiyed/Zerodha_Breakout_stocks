@@ -17,7 +17,8 @@ export function WhatItDoes() {
             so it can trigger even if Breakout is offline.</>,
           <><B>The stop loss is watched at candle close.</B> At the end of each hourly, daily or weekly candle
             the app checks the price. If it closed below the stop loss, the app cancels the target order and
-            sells at market.</>,
+            sells. The position stays open until Zerodha confirms the sale; an unfilled sell is re-priced every few
+            minutes, and a stop found after the market closes is sold at 9:15 the next morning.</>,
           <><B>The result lands in History</B> with the profit or loss, and you get a Telegram message.</>,
         ]} />
         <Callout title="Good to know">
@@ -195,8 +196,9 @@ export function DailyLogin() {
             ['Before 9:15 AM', 'You: tap the link, copy the TOTP code it shows, press Open Kite login and log in. (Or Settings → Connections → Connect.)', true],
             ['9:05 AM', 'Telegram lists the signals autopilot will try at the open.', false],
             ['9:15 AM', 'First trading run. Only connected users get new entry orders.', false],
-            ['9:02 AM – 3:02 PM', 'Hourly stop-loss checks, a couple of minutes after each hour.', false],
-            ['3:32 PM', 'Daily stop-loss check (and weekly on Fridays).', false],
+            ['10:16 AM – 3:16 PM', 'Hourly stop-loss checks, a minute after each hourly candle closes.', false],
+            ['3:25 PM', 'Daily stop-loss check (and weekly on Fridays) — breaches are sold before the close.', false],
+            ['3:32 PM', 'Check on the actual close: any stop it finds is sold at 9:15 AM the next trading day.', false],
             ['3:45 PM', 'Daily Telegram summary with open positions and P&L.', false],
           ] as const).map(([time, text, you]) => (
             <li key={time} className="relative pb-6 last:pb-0">
