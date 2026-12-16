@@ -1851,4 +1851,41 @@ class PortfolioEngineTest {
         p.setOpenedAt(LocalDateTime.now());
         return p;
     }
+
+    @Test
+    @DisplayName("runCoreLoopForUserId: a disconnected or unknown user is skipped without a broker call")
+    void runCoreLoopForUserId_notConnected_skips() {
+        userConfig.setZerodhaConnected(false);
+        when(db.getUserConfigByUserId(1L)).thenReturn(Optional.of(userConfig));
+        when(db.getUserConfigByUserId(2L)).thenReturn(Optional.empty());
+
+        engine.runCoreLoopForUserId(1L);
+        engine.runCoreLoopForUserId(2L);
+
+        verifyNoInteractions(brokerAdapterFactory);
+    }
+
+    @Test
+    @DisplayName("runCoreLoopForUserId: skipped while the user's trade lock is held")
+    void runCoreLoopForUserId_lockBusy_skips() {
+        userConfig.setZerodhaConnected(true);
+        when(db.getUserConfigByUserId(1L)).thenReturn(Optional.of(userConfig));
+        doReturn(false).when(tradeLock).tryRun(eq(1L), any(), any());
+
+        engine.runCoreLoopForUserId(1L);
+
+        verifyNoInteractions(brokerAdapterFactory);
+    }
+
+    @Test
+    @DisplayName("runCoreLoopForUserId: a connected user gets the normal run under the lock")
+    void runCoreLoopForUserId_connected_runs() {
+        userConfig.setZerodhaConnected(true);
+        userConfig.setTradingPaused(true); // the run itself then returns early — enough to prove it ran
+        when(db.getUserConfigByUserId(1L)).thenReturn(Optional.of(userConfig));
+
+        engine.runCoreLoopForUserId(1L);
+
+        verify(tradeLock).tryRun(eq(1L), any(), any());
+    }
 }

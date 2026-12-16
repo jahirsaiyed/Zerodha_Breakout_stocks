@@ -64,12 +64,7 @@ public class ZerodhaAuthController {
         }
 
         // Store nonce in a short-lived HttpOnly cookie so we can read it on callback
-        Cookie nonceCookie = new Cookie(NONCE_COOKIE, result.nonce());
-        nonceCookie.setHttpOnly(true);
-        nonceCookie.setSecure(false); // set to true in production behind HTTPS
-        nonceCookie.setPath("/api/zerodha");
-        nonceCookie.setMaxAge(NONCE_TTL_S);
-        response.addCookie(nonceCookie);
+        addNonceCookie(response, result.nonce());
 
         response.sendRedirect(result.loginUrl());
     }
@@ -151,6 +146,16 @@ public class ZerodhaAuthController {
     }
 
     // ── Helpers ──────────────────────────────────────────────────────────────
+
+    /** The short-lived HttpOnly cookie the callback reads; also set by the one-tap quick-connect start. */
+    public static void addNonceCookie(HttpServletResponse response, String nonce) {
+        Cookie nonceCookie = new Cookie(NONCE_COOKIE, nonce);
+        nonceCookie.setHttpOnly(true);
+        nonceCookie.setSecure(false); // set to true in production behind HTTPS
+        nonceCookie.setPath("/api/zerodha");
+        nonceCookie.setMaxAge(NONCE_TTL_S);
+        response.addCookie(nonceCookie);
+    }
 
     private boolean isMobileClient(HttpServletRequest request) {
         String ua = request.getHeader("User-Agent");

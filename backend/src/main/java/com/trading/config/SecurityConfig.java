@@ -41,6 +41,9 @@ public class SecurityConfig {
                             "/api/auth/password/forgot", "/api/auth/password/reset"
                         ).permitAll()
                         .requestMatchers("/api/zerodha/callback").permitAll()
+                        // One-tap link from the Telegram reminder: the link token is the credential.
+                        .requestMatchers(HttpMethod.POST, "/api/zerodha/quick-connect/totp",
+                                "/api/zerodha/quick-connect/start").permitAll()
                         // Mailjet event callbacks: checked against their own basic-auth credentials.
                         .requestMatchers(org.springframework.http.HttpMethod.POST, "/api/webhooks/mailjet").permitAll()
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")
