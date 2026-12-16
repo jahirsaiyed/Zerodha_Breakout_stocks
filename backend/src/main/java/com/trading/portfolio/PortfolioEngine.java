@@ -900,8 +900,11 @@ public class PortfolioEngine {
 
         db.recordRemoveOrder(positionId, config, null, pos.getQuantity(), exitPrice, OrderKind.MANUAL);
 
+        // Shares an earlier, part-filled stop-loss sell already sold carry their P&L in realisedPnl.
+        BigDecimal carried = pos.getRealisedPnl() != null ? pos.getRealisedPnl() : BigDecimal.ZERO;
         BigDecimal realisedPnl = exitPrice.subtract(pos.getAvgEntryPrice())
-                .multiply(BigDecimal.valueOf(pos.getQuantity()));
+                .multiply(BigDecimal.valueOf(pos.getQuantity()))
+                .add(carried);
         db.closePosition(positionId, PositionStatus.CLOSED_MANUAL, realisedPnl, exitPrice);
         events.publishEvent(new PositionClosedEvent(positionId, pos.getSymbol(),
                 PositionStatus.CLOSED_MANUAL, realisedPnl));

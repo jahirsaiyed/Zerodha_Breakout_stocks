@@ -497,9 +497,22 @@ class StopLossExitServiceTest {
             when(brokerAdapterFactory.forUser(config)).thenThrow(new BrokerTokenException("expired"));
 
             service.processDueExits();
+            service.processDueExits();
 
-            verify(db).markSlExitAlerted(10L);
-            verify(events).publishEvent(any(ExitAlertEvent.class));
+            // Once a day, and without using up the one-time "stuck exit" alert.
+            verify(events, times(1)).publishEvent(any(ExitAlertEvent.class));
+            verify(db, never()).markSlExitAlerted(any());
+        }
+
+        @Test
+        @DisplayName("a capped sell that covered fewer shares than the position closes it with the P&L marked estimated")
+        void cappedSellFilled_closesEstimated() {
+            stubDue(due(10L, null, "SELL1"));
+            when(broker.getOrderDetail("SELL1")).thenReturn(new BrokerOrderDetail(BrokerOrderStatus.COMPLETE, 3, bd(2240)));
+
+            service.processDueExits();
+
+            verify(db).completeSlExit(eq(10L), eq(bd(2240)), any(), eq(true));
         }
 
         @Test

@@ -75,6 +75,8 @@ public class StopLossExitService {
 
     /** Last day a "no price" alert went out per position, so an hourly check alerts at most once a day. */
     private final Map<Long, LocalDate> noPriceAlerted = new ConcurrentHashMap<>();
+    /** Last day an "expired session" alert went out per position. */
+    private final Map<Long, LocalDate> sessionAlerted = new ConcurrentHashMap<>();
 
     @Autowired
     public StopLossExitService(PortfolioDbService db, BrokerAdapterFactory brokerAdapterFactory,
@@ -184,9 +186,14 @@ public class StopLossExitService {
             if (!ran) log.info("[SL-EXIT] user={} busy — retrying next tick", userId);
         } catch (BrokerTokenException e) {
             log.warn("[SL-EXIT] user={} token expired — {} exit(s) waiting", userId, positions.size());
-            positions.forEach(p -> alertOnce(p, "Stop-loss hit on " + p.getSymbol()
-                    + " but your Zerodha session has expired, so it can't be sold. Reconnect Zerodha"
-                    + " and the app will sell it, or sell it in Kite."));
+            // Once a day per position, separately from the one-time "stuck" alert, so a later stuck exit
+            // (after the user reconnects) is still reported.
+            LocalDate today = now().toLocalDate();
+            positions.stream()
+                    .filter(p -> !today.equals(sessionAlerted.put(p.getId(), today)))
+                    .forEach(p -> events.publishEvent(new ExitAlertEvent(p.getId(), p.getSymbol(),
+                            "Stop-loss hit on " + p.getSymbol() + " but your Zerodha session has expired, so it"
+                                    + " can't be sold. Reconnect Zerodha and the app will sell it, or sell it in Kite.")));
         } catch (RuntimeException e) {
             log.error("[SL-EXIT] user={} error: {}", userId, e.getMessage(), e);
         }
@@ -259,7 +266,10 @@ public class StopLossExitService {
 
         BrokerOrderDetail d = detail.get();
         if (d.isFullyFilled()) {
-            complete(pos, d.avgPrice(), false);
+            // A sell capped at the shares held covers fewer than the position: the rest left the account
+            // some other way, so the P&L at this price is only an estimate for them.
+            boolean coversAll = d.filledQuantity() <= 0 || d.filledQuantity() >= pos.getQuantity();
+            complete(pos, d.avgPrice(), !coversAll);
             return false;
         }
         endUnfilled(pos, d);
