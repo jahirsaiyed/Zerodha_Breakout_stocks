@@ -99,8 +99,10 @@ public class AutopilotTradeTrigger {
 
     void flush() {
         flushScheduled.set(false); // an event arriving from here on starts a new batch
-        Set<Long> ids = new HashSet<>(pending);
-        pending.removeAll(ids);
+        Set<Long> ids = new HashSet<>();
+        for (Long id : List.copyOf(pending)) {
+            if (pending.remove(id)) ids.add(id);
+        }
         try {
             announceAndSchedule(ids);
         } catch (RuntimeException e) {
@@ -121,9 +123,14 @@ public class AutopilotTradeTrigger {
                 .map(t -> t.plus(RUN_MARGIN))
                 .filter(t -> t.toInstant().isAfter(clock.instant()))
                 .orElse(ZonedDateTime.now(clock).withZoneSameInstant(MarketHours.IST).plus(RUN_MARGIN));
+        if (beforeTodaysOpen(runAt)) {
+            // Grace ends before 09:15 on a trading day: the 09:05 message has gone, so announce now and
+            // run just after the open (the 09:15 tick may already place it — the message is what matters).
+            runAt = runAt.with(MarketHours.OPEN).plus(RUN_MARGIN);
+        }
         if (!MarketHours.isOpen(runAt)) {
-            log.info("[AUTOPILOT] {} signal(s) become tradable at {} — outside market hours, left to the next session",
-                    signals.size(), runAt.format(HH_MM));
+            log.info("[AUTOPILOT] {} signal(s) become tradable at {} — after the close, left to the next session "
+                    + "(announced by its 09:05 message)", signals.size(), runAt.format(HH_MM));
             return;
         }
 
@@ -143,13 +150,22 @@ public class AutopilotTradeTrigger {
         if (Boolean.TRUE.equals(config.getTradingPaused()) || Boolean.TRUE.equals(config.getSyncPaused())) return;
         Long userId = config.getUser().getId();
         List<Signal> mine = db.getCandidateSignals(userId, db.getOccupiedSymbols(userId),
-                        !Boolean.FALSE.equals(config.getAutoTradeInstagram())).stream()
-                .filter(s -> batch.contains(s.getId()))
+                        !Boolean.FALSE.equals(config.getAutoTradeInstagram()), batch).stream()
                 .sorted(Comparator.comparing(Signal::getId))
                 .toList();
-        if (!mine.isEmpty()) {
-            notifications.notifyUser(userId, queuedMessage(mine, runAt));
+        if (mine.isEmpty()) return;
+        String message = queuedMessage(mine, runAt);
+        if (config.getMaxPositions() != null && db.countActivePositions(userId) >= config.getMaxPositions()) {
+            message += "\nAll " + config.getMaxPositions() + " slots are in use — it's only placed if one frees up first.";
         }
+        notifications.notifyUser(userId, message);
+    }
+
+    private static boolean beforeTodaysOpen(ZonedDateTime at) {
+        ZonedDateTime ist = at.withZoneSameInstant(MarketHours.IST);
+        java.time.DayOfWeek day = ist.getDayOfWeek();
+        return day != java.time.DayOfWeek.SATURDAY && day != java.time.DayOfWeek.SUNDAY
+                && ist.toLocalTime().isBefore(MarketHours.OPEN);
     }
 
     static String queuedMessage(List<Signal> signals, ZonedDateTime runAt) {

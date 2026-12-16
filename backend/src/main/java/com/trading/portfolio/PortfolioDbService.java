@@ -64,8 +64,16 @@ public class PortfolioDbService {
 
     @Transactional(readOnly = true)
     public List<Signal> getCandidateSignals(Long userId, Set<String> occupiedSymbols, boolean includeInstagram) {
+        return getCandidateSignals(userId, occupiedSymbols, includeInstagram, null);
+    }
+
+    /** As above, limited to {@code onlyIds} (null = all) before the per-signal position check. */
+    @Transactional(readOnly = true)
+    public List<Signal> getCandidateSignals(Long userId, Set<String> occupiedSymbols, boolean includeInstagram,
+                                            Set<Long> onlyIds) {
         Set<Long> skipped = signalSkipRepository.findSignalIdsByUserId(userId);
         return signalRepository.findByStatus(SignalStatus.ACTIVE).stream()
+                .filter(s -> onlyIds == null || onlyIds.contains(s.getId()))
                 .filter(s -> !skipped.contains(s.getId()))
                 .filter(s -> includeInstagram || s.getSource() != SignalSource.INSTAGRAM)
                 .filter(s -> !occupiedSymbols.contains(s.getSymbol()))

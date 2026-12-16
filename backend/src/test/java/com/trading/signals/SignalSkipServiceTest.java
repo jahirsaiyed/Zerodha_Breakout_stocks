@@ -13,6 +13,7 @@ import java.util.Set;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
@@ -34,18 +35,7 @@ class SignalSkipServiceTest {
         Signal result = service.skip(1L, 45L);
 
         assertThat(result.getId()).isEqualTo(45L);
-        verify(skipRepository).save(argThat(s -> s.getUserId() == 1L && s.getSignalId() == 45L));
-    }
-
-    @Test
-    @DisplayName("skip is idempotent")
-    void skip_alreadySkipped_noDuplicate() {
-        when(signalRepository.findById(45L)).thenReturn(Optional.of(signal(45L, SignalStatus.ACTIVE)));
-        when(skipRepository.existsById(new SignalSkip.Key(1L, 45L))).thenReturn(true);
-
-        service.skip(1L, 45L);
-
-        verify(skipRepository, never()).save(any());
+        verify(skipRepository).insertIfAbsent(1L, 45L);
     }
 
     @Test
@@ -56,7 +46,7 @@ class SignalSkipServiceTest {
 
         assertThatThrownBy(() -> service.skip(1L, 9L)).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> service.skip(1L, 10L)).isInstanceOf(IllegalArgumentException.class);
-        verify(skipRepository, never()).save(any());
+        verify(skipRepository, never()).insertIfAbsent(anyLong(), anyLong());
     }
 
     @Test

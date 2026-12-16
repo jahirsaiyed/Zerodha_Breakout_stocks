@@ -208,6 +208,7 @@ export function SignalsPage() {
     mutationFn: ({ id, skip }: { id: number; skip: boolean }) =>
       skip ? api.post(`/signals/${id}/skip`) : api.delete(`/signals/${id}/skip`),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['signal-skips'] }),
+    onError: e => setNotice({ kind: 'error', title: apiError(e, 'Could not change auto-trade for this signal') }),
   })
 
   const syncNow = useMutation({

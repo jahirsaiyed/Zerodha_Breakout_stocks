@@ -20,9 +20,7 @@ public class SignalSkipService {
         Signal signal = signalRepository.findById(signalId)
                 .filter(s -> s.getStatus() == SignalStatus.ACTIVE)
                 .orElseThrow(() -> new IllegalArgumentException("No active signal #" + signalId));
-        if (!skipRepository.existsById(new SignalSkip.Key(userId, signalId))) {
-            skipRepository.save(SignalSkip.builder().userId(userId).signalId(signalId).build());
-        }
+        skipRepository.insertIfAbsent(userId, signalId); // atomic: app + Telegram at once is fine
         return signal;
     }
 

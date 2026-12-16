@@ -97,7 +97,7 @@ class AutopilotTradeTriggerTest {
         LocalDateTime added = NOW.toLocalDateTime();
         Signal infy = signal(1L, "INFY", added);
         when(signalRepository.findAllById(any())).thenReturn(List.of(infy));
-        when(db.getCandidateSignals(eq(1L), any(), anyBoolean())).thenReturn(List.of(infy));
+        when(db.getCandidateSignals(eq(1L), any(), anyBoolean(), any())).thenReturn(List.of(infy));
 
         AutopilotTradeTrigger t = trigger(true);
         t.onSignalCreated(new SignalCreatedEvent(1L, "INFY", Reason.ADDED));
@@ -119,7 +119,7 @@ class AutopilotTradeTriggerTest {
     void flush_nonCandidateUser_noMessage() {
         Signal infy = signal(1L, "INFY", NOW.toLocalDateTime());
         when(signalRepository.findAllById(any())).thenReturn(List.of(infy));
-        when(db.getCandidateSignals(eq(1L), any(), anyBoolean())).thenReturn(List.of());
+        when(db.getCandidateSignals(eq(1L), any(), anyBoolean(), any())).thenReturn(List.of());
 
         AutopilotTradeTrigger t = trigger(true);
         t.onSignalCreated(new SignalCreatedEvent(1L, "INFY", Reason.ADDED));
@@ -134,7 +134,7 @@ class AutopilotTradeTriggerTest {
         user.setTradingPaused(true);
         Signal infy = signal(1L, "INFY", NOW.toLocalDateTime());
         when(signalRepository.findAllById(any())).thenReturn(List.of(infy));
-        when(db.getCandidateSignals(eq(1L), any(), anyBoolean())).thenReturn(List.of(infy));
+        when(db.getCandidateSignals(eq(1L), any(), anyBoolean(), any())).thenReturn(List.of(infy));
 
         AutopilotTradeTrigger t = trigger(true);
         t.onSignalCreated(new SignalCreatedEvent(1L, "INFY", Reason.ADDED));
@@ -149,7 +149,7 @@ class AutopilotTradeTriggerTest {
         List<Signal> many = IntStream.rangeClosed(1, 25)
                 .mapToObj(i -> signal(i, "SYM" + i, NOW.toLocalDateTime())).toList();
         when(signalRepository.findAllById(any())).thenReturn(many);
-        when(db.getCandidateSignals(eq(1L), any(), anyBoolean())).thenReturn(many);
+        when(db.getCandidateSignals(eq(1L), any(), anyBoolean(), any())).thenReturn(many);
 
         AutopilotTradeTrigger t = trigger(true);
         many.forEach(s -> t.onSignalCreated(new SignalCreatedEvent(s.getId(), s.getSymbol(), Reason.ADDED)));
@@ -167,7 +167,7 @@ class AutopilotTradeTriggerTest {
         EntryGrace lateGrace = new EntryGrace(3, late);
         Signal infy = signal(1L, "INFY", LocalDateTime.of(2026, 12, 16, 15, 29));
         when(signalRepository.findAllById(any())).thenReturn(List.of(infy));
-        when(db.getCandidateSignals(eq(1L), any(), anyBoolean())).thenReturn(List.of(infy));
+        when(db.getCandidateSignals(eq(1L), any(), anyBoolean(), any())).thenReturn(List.of(infy));
 
         AutopilotTradeTrigger t = new AutopilotTradeTrigger(true, scheduler, engine, db, signalRepository, lateGrace,
                 notifications, jobRuns, late);
@@ -178,6 +178,55 @@ class AutopilotTradeTriggerTest {
 
         verify(notifications, never()).notifyUser(anyLong(), anyString());
         verify(scheduler, times(1)).schedule(any(Runnable.class), any(Instant.class));
+    }
+
+    @Test
+    @DisplayName("grace ending before 09:15 (after the 09:05 message): still announced, run just after the open")
+    void flush_beforeOpen_announcedAndRunAtOpen() {
+        ZonedDateTime tenPastNine = ZonedDateTime.of(2026, 12, 16, 9, 10, 0, 0, IST);
+        Clock early = Clock.fixed(tenPastNine.toInstant(), IST);
+        Signal infy = signal(1L, "INFY", tenPastNine.toLocalDateTime());
+        when(signalRepository.findAllById(any())).thenReturn(List.of(infy));
+        when(db.getCandidateSignals(eq(1L), any(), anyBoolean(), any())).thenReturn(List.of(infy));
+
+        AutopilotTradeTrigger t = new AutopilotTradeTrigger(true, scheduler, engine, db, signalRepository,
+                new EntryGrace(3, early), notifications, jobRuns, early);
+        t.onSignalCreated(new SignalCreatedEvent(1L, "INFY", Reason.ADDED));
+        ArgumentCaptor<Runnable> flush = ArgumentCaptor.forClass(Runnable.class);
+        verify(scheduler).schedule(flush.capture(), eq(tenPastNine.plusSeconds(30).toInstant()));
+        flush.getValue().run();
+
+        verify(notifications).notifyUser(eq(1L), contains("Queued for auto-trade at 09:15"));
+        verify(scheduler).schedule(any(Runnable.class), eq(tenPastNine.withMinute(15).plusSeconds(5).toInstant()));
+    }
+
+    @Test
+    @DisplayName("all slots in use: the queue message says so")
+    void flush_slotsFull_saysSo() {
+        user.setMaxPositions(5);
+        when(db.countActivePositions(1L)).thenReturn(5L);
+        Signal infy = signal(1L, "INFY", NOW.toLocalDateTime());
+        when(signalRepository.findAllById(any())).thenReturn(List.of(infy));
+        when(db.getCandidateSignals(eq(1L), any(), anyBoolean(), any())).thenReturn(List.of(infy));
+
+        AutopilotTradeTrigger t = trigger(true);
+        t.onSignalCreated(new SignalCreatedEvent(1L, "INFY", Reason.ADDED));
+        captureScheduled(NOW.plusSeconds(30).toInstant()).run();
+
+        verify(notifications).notifyUser(eq(1L), contains("All 5 slots are in use"));
+    }
+
+    @Test
+    @DisplayName("the candidate query is limited to the batch's signal ids")
+    void flush_limitsCandidateQueryToBatch() {
+        Signal infy = signal(1L, "INFY", NOW.toLocalDateTime());
+        when(signalRepository.findAllById(any())).thenReturn(List.of(infy));
+
+        AutopilotTradeTrigger t = trigger(true);
+        t.onSignalCreated(new SignalCreatedEvent(1L, "INFY", Reason.ADDED));
+        captureScheduled(NOW.plusSeconds(30).toInstant()).run();
+
+        verify(db).getCandidateSignals(eq(1L), any(), anyBoolean(), eq(Set.of(1L)));
     }
 
     @Test
