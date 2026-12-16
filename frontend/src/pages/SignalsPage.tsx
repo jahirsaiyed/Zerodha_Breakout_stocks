@@ -25,7 +25,7 @@ import { quotesRefetchInterval } from '../lib/quotesPolling'
 import { useIsPhone } from '../hooks/useMediaQuery'
 import { SignalCards } from '../components/signals/SignalCards'
 import { BulkActionBar } from '../components/signals/BulkActionBar'
-import { actionableRows, unselectableReason } from '../lib/signalBulk'
+import { CLOSED_POSITION_STATUSES, actionableRows, unselectableReason } from '../lib/signalBulk'
 import { useSignalBulkActions } from '../hooks/useSignalBulkActions'
 
 const SIGNAL_COLUMN_OPTIONS = DEFAULT_SIGNAL_COLUMNS.map(key => ({ key, label: SIGNAL_COLUMN_LABELS[key] }))
@@ -112,12 +112,21 @@ export function SignalsPage() {
       .filter((id): id is number => id != null),
   ), [positions])
 
+  // Signals this user already traded and fully exited are "Closed" for them and never traded again
+  // (the backend enforces the same rule). A CANCELLED position never filled, so it doesn't count.
+  const closedSignalIds = useMemo(() => new Set(
+    positions
+      .filter(p => CLOSED_POSITION_STATUSES.has(p.status))
+      .map(p => p.signalId)
+      .filter((id): id is number => id != null),
+  ), [positions])
+
   const quotesMap = useMemo(() => new Map<number, SignalQuote>(quotes.map(q => [q.signalId, q])), [quotes])
   const rows = useMemo(() => filterAndSortSignals(signals, quotesMap, filters, sort), [signals, quotesMap, filters, sort])
   const summary = summarize(signals, quotesMap, occupiedSignalIds)
-  const bulkRows = actionableRows(rows, selected, occupiedSignalIds)
+  const bulkRows = actionableRows(rows, selected, occupiedSignalIds, closedSignalIds)
   const selectableIds = rows
-    .filter(r => unselectableReason(r.sig, occupiedSignalIds.has(r.sig.id)) === null)
+    .filter(r => unselectableReason(r.sig, occupiedSignalIds.has(r.sig.id), closedSignalIds.has(r.sig.id)) === null)
     .map(r => r.sig.id)
   const allVisibleSelected = selectableIds.length > 0 && selectableIds.every(id => selected.has(id))
   const bulk = useSignalBulkActions({
@@ -363,6 +372,7 @@ export function SignalsPage() {
             {rows.map(({ sig, quote, upside }) => {
               const isEditing = editState?.id === sig.id
               const hasPosition = occupiedSignalIds.has(sig.id)
+              const isClosed = !hasPosition && closedSignalIds.has(sig.id)
               const ctx: CellCtx = { isEditing, editState, setEditState, setEdit, quote, upside }
               const cells = columns.map(key => (
                 <td key={key} className={`whitespace-nowrap px-3 ${isEditing ? 'py-2' : 'py-2.5'} ${NUMERIC_COLUMNS.has(key) ? 'text-right' : ''}`}>
@@ -398,7 +408,7 @@ export function SignalsPage() {
               }
 
               const active = sig.status === 'ACTIVE'
-              const blockReason = unselectableReason(sig, hasPosition)
+              const blockReason = unselectableReason(sig, hasPosition, isClosed)
               const isSelected = selected.has(sig.id) && blockReason === null
               return (
                 <tr key={sig.id} tabIndex={0} onClick={() => setOpenId(sig.id)}
@@ -425,7 +435,12 @@ export function SignalsPage() {
                   <td className="px-3 py-2.5" onClick={e => e.stopPropagation()}>
                     {active && (
                       <div className="flex gap-1.5">
-                        {!hasPosition ? (
+                        {isClosed ? (
+                          <span title="You already traded and closed this signal — it won't be traded again"
+                                className="rounded-md border border-gray-200 bg-gray-50 px-2.5 py-1 text-xs font-medium text-gray-500">
+                            Closed
+                          </span>
+                        ) : !hasPosition ? (
                           <>
                             <button onClick={() => setTradeSignal(sig)}
                                     className="rounded-md border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-700 hover:border-emerald-300 hover:bg-emerald-100">
@@ -473,6 +488,7 @@ export function SignalsPage() {
           signal={openSignal}
           quote={quotesMap.get(openSignal.id)}
           hasPosition={occupiedSignalIds.has(openSignal.id)}
+          isClosed={!occupiedSignalIds.has(openSignal.id) && closedSignalIds.has(openSignal.id)}
           onClose={() => setOpenId(null)}
           onTrade={() => { setOpenId(null); setTradeSignal(openSignal) }}
           onRecordManual={() => { setOpenId(null); setManualSignal(openSignal) }}

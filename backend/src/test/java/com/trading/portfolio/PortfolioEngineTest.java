@@ -114,6 +114,29 @@ class PortfolioEngineTest {
         verify(db, never()).countActivePositions(anyLong());
     }
 
+    @Test
+    @DisplayName("runCoreLoop skips a signal the user already traded and closed (pre-flight guard)")
+    void runCoreLoop_signalAlreadyClosed_skipsOrder() {
+        Signal signal = buildSignal(1L, "RELIANCE", 2400, 2300, 2600);
+        ScoredSignal scored = new ScoredSignal(signal, BigDecimal.valueOf(0.8));
+
+        when(db.getConnectedUsers()).thenReturn(List.of(userConfig));
+        when(brokerAdapterFactory.forUser(userConfig)).thenReturn(broker);
+        when(db.countActivePositions(1L)).thenReturn(4L);
+        when(db.getOccupiedSymbols(1L)).thenReturn(Set.of());
+        when(broker.getHoldings()).thenReturn(List.of());
+        when(db.getCandidateSignals(anyLong(), any(), anyBoolean())).thenReturn(List.of(signal));
+        when(broker.getQuotes(any())).thenReturn(Map.of("RELIANCE", BigDecimal.valueOf(2450)));
+        when(scoringService.rank(any(), any())).thenReturn(List.of(scored));
+        when(broker.getAvailableMargin()).thenReturn(BigDecimal.valueOf(100_000));
+        when(db.hasClosedPosition(1L, 1L)).thenReturn(true);
+
+        engine.runCoreLoop();
+
+        verify(db, never()).createPendingPosition(any(), any(), anyInt());
+        verify(broker, never()).placeLimitOrder(anyString(), anyInt(), any(), anyString());
+    }
+
     // ── checkOrderFills ──────────────────────────────────────────────────────
 
     @Test
@@ -1311,6 +1334,19 @@ class PortfolioEngineTest {
         assertThat(preview.availableSlots()).isEqualTo(3);
     }
 
+    @Test
+    @DisplayName("previewOrder blocks when the user already traded and closed this signal")
+    void previewOrder_signalAlreadyClosed_blocksWithReason() {
+        Signal signal = buildSignal(1L, "RELIANCE", 2400, 2300, 2600);
+        when(db.getSignalById(1L)).thenReturn(Optional.of(signal));
+        when(db.hasClosedPosition(1L, 1L)).thenReturn(true);
+
+        OrderPreviewResponse preview = engine.previewOrderForSignal(userConfig, 1L);
+
+        assertThat(preview.canPlace()).isFalse();
+        assertThat(preview.reason()).containsIgnoringCase("closed");
+    }
+
     // ── placeOrderForSignal ───────────────────────────────────────────────────
 
     @Test
@@ -1544,6 +1580,32 @@ class PortfolioEngineTest {
         verify(events).publishEvent(any(com.trading.portfolio.events.OrderFilledEvent.class));
         // No broker order is ever placed for a manually-recorded entry
         verify(broker, never()).placeLimitOrder(anyString(), anyInt(), any(), anyString());
+    }
+
+    @Test
+    @DisplayName("placeOrder throws when the user already traded and closed this signal")
+    void placeOrder_signalAlreadyClosed_throws() {
+        Signal signal = buildSignal(1L, "RELIANCE", 2400, 2300, 2600);
+        when(db.getSignalById(1L)).thenReturn(Optional.of(signal));
+        when(db.hasClosedPosition(1L, 1L)).thenReturn(true);
+
+        assertThatThrownBy(() -> engine.placeOrderForSignal(userConfig, 1L))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("closed");
+        verify(brokerAdapterFactory, never()).forUser(any());
+    }
+
+    @Test
+    @DisplayName("recordManualOrder throws when the user already traded and closed this signal")
+    void recordManualOrder_signalAlreadyClosed_throws() {
+        Signal signal = buildSignal(1L, "RELIANCE", 2400, 2300, 2600);
+        when(db.getSignalById(1L)).thenReturn(Optional.of(signal));
+        when(db.hasClosedPosition(1L, 1L)).thenReturn(true);
+
+        assertThatThrownBy(() -> engine.recordManualOrder(userConfig, 1L, 4, BigDecimal.valueOf(2410)))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("closed");
+        verify(db, never()).createPendingPosition(any(), any(), anyInt(), any());
     }
 
     // ── recordManualOrderForNewSignal ────────────────────────────────────────

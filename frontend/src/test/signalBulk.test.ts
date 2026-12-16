@@ -18,6 +18,9 @@ describe('unselectableReason', () => {
     expect(unselectableReason(sig(1, 'CANCELLED'), false)).toMatch(/active/)
     expect(unselectableReason(sig(1), true)).toMatch(/ordered/i)
   })
+  it('blocks a signal the user already traded and closed', () => {
+    expect(unselectableReason(sig(1), false, true)).toMatch(/closed/i)
+  })
 })
 
 describe('actionableRows', () => {
@@ -25,6 +28,10 @@ describe('actionableRows', () => {
     const rows = [row(sig(3)), row(sig(1)), row(sig(2, 'EXPIRED')), row(sig(4))]
     const result = actionableRows(rows, new Set([1, 2, 3, 4]), new Set([4]))
     expect(result.map(r => r.sig.id)).toEqual([3, 1])
+  })
+  it('drops rows the user already traded and closed', () => {
+    const rows = [row(sig(1)), row(sig(2))]
+    expect(actionableRows(rows, new Set([1, 2]), new Set(), new Set([2])).map(r => r.sig.id)).toEqual([1])
   })
 })
 

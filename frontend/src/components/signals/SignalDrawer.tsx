@@ -8,6 +8,8 @@ interface SignalDrawerProps {
   signal: Signal
   quote: SignalQuote | undefined
   hasPosition: boolean
+  /** The user already traded and closed this signal, so it can't be traded again. */
+  isClosed: boolean
   onClose: () => void
   onTrade: () => void
   onRecordManual: () => void
@@ -17,7 +19,7 @@ interface SignalDrawerProps {
 
 /** Side panel with every detail of one signal, and the same actions as its table row. */
 export function SignalDrawer({
-  signal: s, quote, hasPosition, onClose, onTrade, onRecordManual, onEdit, onCancel,
+  signal: s, quote, hasPosition, isClosed, onClose, onTrade, onRecordManual, onEdit, onCancel,
 }: SignalDrawerProps) {
   const entry = Number(s.entryPrice)
   const stop = Number(s.stopLoss)
@@ -35,6 +37,7 @@ export function SignalDrawer({
         <Badge label={statusLabel(s.status)} variant={statusVariant(s.status)} />
         <Badge label={source.label} variant={source.variant} />
         {active && hasPosition && <Badge label="Ordered" variant="indigo" />}
+        {active && isClosed && <Badge label="Closed" variant="gray" />}
         {active && quote?.rank != null && <Badge label={`Rank #${quote.rank}`} variant="gray" />}
       </div>
 
@@ -71,7 +74,7 @@ export function SignalDrawer({
 
       {active && (
         <div className="mt-6 flex flex-wrap gap-2 border-t border-gray-100 pt-4">
-          {!hasPosition && (
+          {!hasPosition && !isClosed && (
             <>
               <button onClick={onTrade}
                       className="rounded-lg bg-emerald-fill px-3.5 py-2 text-sm font-semibold text-white shadow-sm hover:bg-emerald-fill-hover">

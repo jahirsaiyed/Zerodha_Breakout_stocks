@@ -39,6 +39,7 @@ public class PortfolioEngine {
 
     private static final List<PositionStatus> ACTIVE_STATUSES =
             List.of(PositionStatus.PENDING_ENTRY, PositionStatus.ACTIVE);
+    private static final String ALREADY_CLOSED_MESSAGE = "You already traded and closed this signal";
 
     private final PortfolioDbService db;
     private final BrokerAdapterFactory brokerAdapterFactory;
@@ -152,6 +153,10 @@ public class PortfolioEngine {
             log.warn("Pre-flight: duplicate position for user {} signal {} — skipping", userId, signal.getId());
             return null;
         }
+        if (db.hasClosedPosition(userId, signal.getId())) {
+            log.warn("Pre-flight: user {} already traded and closed signal {} — skipping", userId, signal.getId());
+            return null;
+        }
 
         int qty = sizingService.calculate(config, signal.getEntryPrice(), signal.getStopLoss(), margin);
         if (qty <= 0) {
@@ -201,6 +206,9 @@ public class PortfolioEngine {
         }
         if (db.hasActivePosition(userId, signalId)) {
             return blocked(signal, 0, null, "You already have an open position for this signal");
+        }
+        if (db.hasClosedPosition(userId, signalId)) {
+            return blocked(signal, 0, null, ALREADY_CLOSED_MESSAGE);
         }
         if (db.getOccupiedSymbols(userId).contains(signal.getSymbol())) {
             return blocked(signal, 0, null, "You already hold " + signal.getSymbol());
@@ -297,6 +305,9 @@ public class PortfolioEngine {
         }
         if (db.hasActivePosition(userId, signalId)) {
             throw new IllegalStateException("You already have an open position for this signal");
+        }
+        if (db.hasClosedPosition(userId, signalId)) {
+            throw new IllegalStateException(ALREADY_CLOSED_MESSAGE);
         }
         if (db.getOccupiedSymbols(userId).contains(signal.getSymbol())) {
             throw new IllegalStateException("You already hold " + signal.getSymbol());

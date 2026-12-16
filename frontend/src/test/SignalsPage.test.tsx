@@ -188,6 +188,21 @@ describe('SignalsPage', () => {
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Trade' })).not.toBeInTheDocument())
   })
 
+  it('shows Closed and no Trade or bulk checkbox once the user closed a position on the signal', async () => {
+    mockApiResponses({ positions: [{ id: 9, signalId: 1, status: 'CLOSED_SL' } as Position] })
+    renderSignals()
+    await screen.findByText('RELIANCE')
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Trade' })).not.toBeInTheDocument())
+    expect(screen.getByText('Closed')).toBeInTheDocument()
+    expect(screen.getByRole('checkbox', { name: 'Select RELIANCE' })).toBeDisabled()
+  })
+
+  it('still offers Trade when the only position on the signal was cancelled', async () => {
+    mockApiResponses({ positions: [{ id: 9, signalId: 1, status: 'CANCELLED' } as Position] })
+    renderSignals()
+    expect(await screen.findByRole('button', { name: 'Trade' })).toBeInTheDocument()
+  })
+
   describe('bulk actions', () => {
     const TCS: Signal = { ...SIGNAL, id: 2, symbol: 'TCS' }
     const INFY: Signal = { ...SIGNAL, id: 3, symbol: 'INFY' }
