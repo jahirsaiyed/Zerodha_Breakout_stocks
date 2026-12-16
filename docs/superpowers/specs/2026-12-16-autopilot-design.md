@@ -82,8 +82,9 @@ The autopilot status line (section 6) shows how many scheduled runs actually hap
 - `UserTradeLock` is a `ConcurrentHashMap<Long, ReentrantLock>`.
 - **Why a lock is needed:** Spring's default scheduler is single-threaded, so `@Scheduled` jobs never overlap with each other. The lock is about the *other* callers: async event runs, `StartupCatchUp`, and manual or bulk Trade HTTP requests. This must stay true. If a scheduler thread pool is ever added, every scheduled job that touches positions must take the lock too. Write this as a comment on `UserTradeLock`.
 - Event and startup runs use `tryLock()`. If the lock is busy, they skip and log `[TRADE] user=X skipped — loop already running`.
-- The scheduled core loop and the holdings reconciler take the lock with `tryLock(60 s)` and skip that user on timeout. This blocks the single scheduler thread for up to 60 s, which is acceptable at these intervals.
-- Manual or bulk Trade waits up to **30 s**, because the core loop can be slow when it falls back to Google Finance for prices. After that it returns 409 "Another order placement is in progress — try again shortly".
+- The scheduled core loop, GTT reconcile and holdings reconciler take the lock with `tryLock(10 s)` and skip that user on timeout. All users share the single scheduler thread, so the wait is kept short; a skipped user is retried at the next tick.
+- Bulk Trade takes the lock **once for the whole batch** (the per-signal calls re-enter it), so N signals can't wait N × 15 s.
+- Manual or bulk Trade waits up to **15 s** (kept under the Vercel `/api` proxy timeout). After that it returns 409 "Another order placement is in progress — try again shortly".
 - This also closes the known double-order risk in `validateEntryGuardrails` (open since PR #59).
 - The lock is in memory, which assumes one backend instance. That's true on Render free.
 
