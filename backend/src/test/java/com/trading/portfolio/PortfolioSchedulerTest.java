@@ -40,13 +40,15 @@ class PortfolioSchedulerTest {
     void dailyStopLossCrons() throws Exception {
         assertThat(firesBetween("checkDailyStopLoss", "09:00", "23:59")).containsExactly(LocalTime.of(15, 25));
         assertThat(firesBetween("checkClosingStopLoss", "09:00", "23:59")).containsExactly(LocalTime.of(15, 32));
-        assertThat(firesBetween("checkWeeklyStopLoss", "09:00", "23:59")).isEmpty(); // a Wednesday
+        // Fires every weekday; the method itself runs only on the week's last trading day.
+        assertThat(firesBetween("checkWeeklyStopLoss", "09:00", "23:59")).containsExactly(LocalTime.of(15, 25));
     }
 
     @Test
     @DisplayName("close check covers weekly positions only on Fridays")
     void closingStopLoss_weeklyOnFriday() {
         when(marketHours.now()).thenReturn(java.time.ZonedDateTime.of(2026, 12, 18, 15, 32, 0, 0, MarketHours.IST));
+        when(marketHours.isTradingDayNow()).thenReturn(true);
         scheduler.checkClosingStopLoss();
         verify(slExits).checkBasis(com.trading.signals.StopLossBasis.DAILY);
         verify(slExits).checkBasis(com.trading.signals.StopLossBasis.WEEKLY);
@@ -56,11 +58,37 @@ class PortfolioSchedulerTest {
     @DisplayName("close check on a Wednesday checks daily positions only")
     void closingStopLoss_dailyOnly() {
         when(marketHours.now()).thenReturn(java.time.ZonedDateTime.of(2026, 12, 16, 15, 32, 0, 0, MarketHours.IST));
+        when(marketHours.isTradingDayNow()).thenReturn(true);
         scheduler.checkClosingStopLoss();
         verify(slExits).checkBasis(com.trading.signals.StopLossBasis.DAILY);
         verify(slExits, never()).checkBasis(com.trading.signals.StopLossBasis.WEEKLY);
     }
 
+    @Test
+    @DisplayName("stop-loss checks are skipped on an NSE holiday")
+    void stopLossChecks_skipOnHoliday() {
+        when(marketHours.isTradingDayNow()).thenReturn(false);
+        when(marketHours.now()).thenReturn(java.time.ZonedDateTime.of(2026, 12, 25, 15, 25, 0, 0, MarketHours.IST));
+
+        scheduler.checkHourlyStopLoss();
+        scheduler.checkDailyStopLoss();
+        scheduler.checkWeeklyStopLoss();
+        scheduler.checkClosingStopLoss();
+
+        verifyNoInteractions(slExits);
+    }
+
+    @Test
+    @DisplayName("weekly check runs on Thursday when Friday is a holiday, and not on an ordinary Thursday")
+    void weeklyStopLoss_lastTradingDayOfWeek() {
+        when(marketHours.now()).thenReturn(java.time.ZonedDateTime.of(2026, 12, 17, 15, 25, 0, 0, MarketHours.IST));
+        scheduler.checkWeeklyStopLoss();
+        verifyNoInteractions(slExits);
+
+        when(marketHours.now()).thenReturn(java.time.ZonedDateTime.of(2026, 12, 24, 15, 25, 0, 0, MarketHours.IST));
+        scheduler.checkWeeklyStopLoss();
+        verify(slExits).checkBasis(com.trading.signals.StopLossBasis.WEEKLY);
+    }
     @Test
     @DisplayName("stop-loss exits are driven only while the market is open")
     void processStopLossExits_gatedOnMarketHours() {

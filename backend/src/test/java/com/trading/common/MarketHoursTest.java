@@ -28,6 +28,8 @@ class MarketHoursTest {
             "2026-12-19T10:00:00, false",   // Saturday
             "2026-12-20T10:00:00, false",   // Sunday
             "2026-12-18T15:00:00, true",    // Friday
+            "2026-12-25T11:00:00, false",   // Christmas (Friday) — NSE holiday
+            "2026-10-02T11:00:00, false",   // Gandhi Jayanti (Friday) — NSE holiday
     })
     void isOpen_boundaries(String localDateTime, boolean expected) {
         ZonedDateTime at = java.time.LocalDateTime.parse(localDateTime).atZone(IST);
@@ -40,6 +42,37 @@ class MarketHoursTest {
         // 06:00 UTC = 11:30 IST on a Wednesday
         ZonedDateTime utc = ZonedDateTime.of(2026, 12, 16, 6, 0, 0, 0, ZoneId.of("UTC"));
         assertThat(MarketHours.isOpen(utc)).isTrue();
+    }
+
+    @Test
+    @DisplayName("the shipped holiday list loads: all 15 weekday NSE holidays of 2026, none on a weekend")
+    void holidayList_loads() {
+        java.util.Set<java.time.LocalDate> holidays = MarketHours.loadHolidays(MarketHours.HOLIDAYS_RESOURCE);
+        assertThat(holidays.stream().filter(d -> d.getYear() == 2026)).hasSize(15);
+        assertThat(holidays).allSatisfy(d -> assertThat(d.getDayOfWeek().getValue()).isLessThanOrEqualTo(5));
+        assertThat(MarketHours.isHoliday(java.time.LocalDate.of(2026, 1, 26))).isTrue();
+        assertThat(MarketHours.isTradingDay(java.time.LocalDate.of(2026, 12, 24))).isTrue();
+        assertThat(MarketHours.isTradingDay(java.time.LocalDate.of(2026, 12, 25))).isFalse();
+    }
+
+    @Test
+    @DisplayName("a missing holiday file means no holidays, not a crash")
+    void holidayList_missing() {
+        assertThat(MarketHours.loadHolidays("no-such-file.txt")).isEmpty();
+    }
+
+    @ParameterizedTest(name = "{0} → {1}")
+    @DisplayName("last trading day of the week: Friday, or the day before a Friday holiday")
+    @CsvSource({
+            "2026-12-18, true",   // ordinary Friday
+            "2026-12-17, false",  // Thursday before a trading Friday
+            "2026-12-24, true",   // Thursday before Christmas Friday
+            "2026-12-25, false",  // the holiday itself
+            "2026-10-01, true",   // Thursday before Gandhi Jayanti Friday
+            "2026-12-19, false",  // Saturday
+    })
+    void lastTradingDayOfWeek(String date, boolean expected) {
+        assertThat(MarketHours.isLastTradingDayOfWeek(java.time.LocalDate.parse(date))).isEqualTo(expected);
     }
 
     @Test

@@ -15,7 +15,6 @@ import org.springframework.scheduling.TaskScheduler;
 import org.springframework.stereotype.Component;
 
 import java.time.Clock;
-import java.time.DayOfWeek;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
@@ -99,10 +98,10 @@ public class StartupCatchUp {
      * check can still be caught up until midnight.
      */
     private void catchUpDailyStopLoss(ZonedDateTime now) {
-        boolean friday = now.getDayOfWeek() == DayOfWeek.FRIDAY;
+        boolean weekCloses = MarketHours.isLastTradingDayOfWeek(now.toLocalDate());
         if (inWindow(now, SL_DAILY_AT, SL_CLOSE_AT)) {
             if (!ranToday("sl-daily", now)) step("daily stop-loss check", portfolio::checkDailyStopLoss);
-            if (friday && !ranToday("sl-weekly", now)) step("weekly stop-loss check", portfolio::checkWeeklyStopLoss);
+            if (weekCloses && !ranToday("sl-weekly", now)) step("weekly stop-loss check", portfolio::checkWeeklyStopLoss);
         } else if (!now.toLocalTime().isBefore(SL_CLOSE_AT) && !ranToday("sl-close", now)) {
             step("closing stop-loss check", portfolio::checkClosingStopLoss);
         }
