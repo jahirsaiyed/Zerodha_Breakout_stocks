@@ -13,6 +13,7 @@ import { PageHeader } from '../components/ui/PageHeader'
 import { SummaryStrip } from '../components/ui/SummaryStrip'
 import { PAGE } from '../components/ui/styles'
 import { fmtInr, fmtSignedInr, pnlTone } from '../lib/money'
+import { IgnoredHoldingsPanel } from '../components/settings/IgnoredHoldingsPanel'
 
 /** A section's result message, in the same banner style as the rest of the app. */
 function SectionNotice({ notice, onDismiss }: { notice: Notice; onDismiss: () => void }) {
@@ -803,7 +804,7 @@ export function SettingsPage() {
 
   const panels: Record<Tab, React.ReactNode> = {
     overview: overviewPanel,
-    trading: tradingPanel,
+    trading: <div className="space-y-6">{tradingPanel}<IgnoredHoldingsPanel /></div>,
     connections: connectionsPanel,
     appearance: appearancePanel,
     security: securityPanel,
