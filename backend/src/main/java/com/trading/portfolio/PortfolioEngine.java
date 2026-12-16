@@ -58,6 +58,7 @@ public class PortfolioEngine {
     private final SignalService signalService;
     private final LivePriceService livePriceService;
     private final UserTradeLock tradeLock;
+    private final com.trading.autopilot.EntryGrace entryGrace;
 
     // ── Core loop ────────────────────────────────────────────────────────────
 
@@ -113,7 +114,9 @@ public class PortfolioEngine {
         }
 
         List<Signal> candidates = db.getCandidateSignals(userId, occupiedSymbols,
-                !Boolean.FALSE.equals(config.getAutoTradeInstagram()));
+                        !Boolean.FALSE.equals(config.getAutoTradeInstagram())).stream()
+                .filter(entryGrace::isTradable) // new/edited signals wait out the grace period (heads-up + /skip)
+                .toList();
         log.info("[TRADE] user={} occupiedSymbols={} candidates={}", userId, occupiedSymbols.size(), candidates.size());
         if (candidates.isEmpty()) {
             log.info("[TRADE] user={} no candidates — skipping", userId);

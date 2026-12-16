@@ -44,6 +44,7 @@ class PortfolioEngineTest {
     @Mock private SignalService signalService;
     @Mock private LivePriceService livePriceService;
     @Spy  private UserTradeLock tradeLock = new UserTradeLock();
+    @Spy  private com.trading.autopilot.EntryGrace entryGrace = new com.trading.autopilot.EntryGrace(3, java.time.Clock.systemDefaultZone());
 
     @InjectMocks
     private PortfolioEngine engine;
@@ -1347,6 +1348,25 @@ class PortfolioEngineTest {
 
         assertThat(preview.canPlace()).isFalse();
         assertThat(preview.reason()).containsIgnoringCase("closed");
+    }
+
+    // ── Grace period ──────────────────────────────────────────────────────────
+
+    @Test
+    @DisplayName("core loop skips a signal still inside its grace period")
+    void coreLoop_signalInGrace_notPlaced() {
+        Signal fresh = buildSignal(1L, "RELIANCE", 2400, 2300, 2600);
+        fresh.setAddedAt(LocalDateTime.now());
+        fresh.setUpdatedAt(LocalDateTime.now());
+        when(db.getConnectedUsers()).thenReturn(List.of(userConfig));
+        when(brokerAdapterFactory.forUser(userConfig)).thenReturn(broker);
+        when(db.countActivePositions(1L)).thenReturn(0L);
+        when(db.getOccupiedSymbols(1L)).thenReturn(new java.util.HashSet<>());
+        when(db.getCandidateSignals(eq(1L), any(), anyBoolean())).thenReturn(List.of(fresh));
+
+        engine.runCoreLoop();
+
+        verify(broker, never()).placeLimitOrder(anyString(), anyInt(), any(), anyString());
     }
 
     // ── Concurrency: per-user trade lock ──────────────────────────────────────

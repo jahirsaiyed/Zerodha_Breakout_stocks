@@ -40,6 +40,8 @@ app:
     from-name: ${MAIL_FROM_NAME:Breakout}
 
 autopilot:
+  # Minutes a new or edited signal waits before automatic trading (heads-up message + /skip window).
+  grace-minutes: ${AUTOPILOT_GRACE_MINUTES:3}
   holdings-reconcile:
     # REPORT: only tell users what would be recorded for positions sold in Kite. APPLY: record it.
     # Switch to APPLY once a week of REPORT messages has matched Kite (see README).
