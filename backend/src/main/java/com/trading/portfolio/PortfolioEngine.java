@@ -168,11 +168,17 @@ public class PortfolioEngine {
         }
 
         int placed = 0;
+        // Margin is fetched once, so track what earlier orders in this run have already committed;
+        // otherwise every FIXED/EQUAL-sized order would be checked against the full balance.
+        BigDecimal remaining = margin;
         for (ScoredSignal ss : ranked) {
             if (placed >= slots) break;
             try {
-                placeEntryOrder(config, broker, ss.signal(), margin);
-                placed++;
+                PlacedEntry entry = placeEntryOrder(config, broker, ss.signal(), margin, remaining);
+                if (entry != null) {
+                    placed++;
+                    remaining = remaining.subtract(entry.cost());
+                }
             } catch (BrokerException e) {
                 // Catch all broker errors (order rejection, network, config) per signal so a
                 // failure on one signal does not abort placement of the remaining ranked signals.
@@ -182,8 +188,16 @@ public class PortfolioEngine {
         log.info("[TRADE] DONE user={} placed={}/{} slot(s)", userId, placed, slots);
     }
 
-    private Long placeEntryOrder(UserConfig config, BrokerAdapter broker,
-                                 Signal signal, BigDecimal margin) {
+    /** A placed entry order: the position it created and the capital it commits (qty × entry price). */
+    private record PlacedEntry(Long positionId, BigDecimal cost) {}
+
+    /**
+     * @param margin    margin the position size is derived from
+     * @param remaining margin still uncommitted; the order is skipped if its cost exceeds this
+     * @return the placed entry, or null if skipped (duplicate, no capital, or unaffordable)
+     */
+    private PlacedEntry placeEntryOrder(UserConfig config, BrokerAdapter broker,
+                                        Signal signal, BigDecimal margin, BigDecimal remaining) {
         Long userId = config.getUser().getId();
 
         // Pre-flight duplicate guard (layer 2 of 3 — DB constraint is layer 1)
@@ -202,6 +216,12 @@ public class PortfolioEngine {
                     userId, signal.getId(), signal.getSymbol(), signal.getEntryPrice());
             return null;
         }
+        BigDecimal cost = signal.getEntryPrice().multiply(BigDecimal.valueOf(qty));
+        if (cost.compareTo(remaining) > 0) {
+            log.warn("[TRADE] user={} signal={} symbol={} — order cost ₹{} exceeds remaining margin ₹{}, skipping",
+                    userId, signal.getId(), signal.getSymbol(), cost, remaining);
+            return null;
+        }
 
         log.info("[TRADE] placing order: user={} signal={} symbol={} qty={} entry={}",
                 userId, signal.getId(), signal.getSymbol(), qty, signal.getEntryPrice());
@@ -215,7 +235,7 @@ public class PortfolioEngine {
                     signal.getEntryPrice(), signal.getStopLoss(), signal.getTarget(), signal.getSource()));
             log.info("[TRADE] order placed: pos={} orderId={} symbol={} qty={} price={}",
                     positionId, orderId, signal.getSymbol(), qty, signal.getEntryPrice());
-            return positionId;
+            return new PlacedEntry(positionId, cost);
         } catch (BrokerException e) {
             // Any broker failure (order rejection OR network error) must roll back the pending position.
             // Without this, a failed placeLimitOrder leaves a stranded PENDING_ENTRY row in the DB.
@@ -297,6 +317,10 @@ public class PortfolioEngine {
         }
 
         BigDecimal cost = signal.getEntryPrice().multiply(BigDecimal.valueOf(qty));
+        if (cost.compareTo(margin) > 0) {
+            return blocked(signal, slots, margin, "Insufficient margin: order needs ₹" + cost.toPlainString()
+                    + " but only ₹" + margin.toPlainString() + " is available");
+        }
         return new OrderPreviewResponse(
                 signal.getId(), signal.getSymbol(),
                 signal.getEntryPrice(), signal.getStopLoss(), signal.getTarget(), signal.getRiskRewardRatio(),
@@ -324,11 +348,11 @@ public class PortfolioEngine {
             throw new IllegalStateException("Could not fetch available margin: " + e.getMessage());
         }
 
-        Long positionId = placeEntryOrder(config, broker, signal, margin);
-        if (positionId == null) {
+        PlacedEntry entry = placeEntryOrder(config, broker, signal, margin, margin);
+        if (entry == null) {
             throw new IllegalStateException("Order was not placed — insufficient margin or duplicate position");
         }
-        return positionId;
+        return entry.positionId();
     }
 
     /**

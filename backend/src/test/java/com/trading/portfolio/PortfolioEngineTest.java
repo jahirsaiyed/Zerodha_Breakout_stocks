@@ -107,6 +107,34 @@ class PortfolioEngineTest {
     }
 
     @Test
+    @DisplayName("runCoreLoop fills only as many positions as the remaining margin can fund")
+    void runCoreLoop_marginFundsOnlyOnePosition_placesOnlyOne() {
+        Signal first = buildSignal(1L, "RELIANCE", 2400, 2300, 2600);
+        Signal second = buildSignal(2L, "TCS", 2400, 2300, 2600);
+
+        when(db.getConnectedUsers()).thenReturn(List.of(userConfig));
+        when(brokerAdapterFactory.forUser(userConfig)).thenReturn(broker);
+        when(db.countActivePositions(1L)).thenReturn(3L); // 2 slots free
+        when(db.getOccupiedSymbols(1L)).thenReturn(Set.of());
+        when(broker.getHoldings()).thenReturn(List.of());
+        when(db.getCandidateSignals(anyLong(), any(), anyBoolean())).thenReturn(List.of(first, second));
+        when(broker.getQuotes(any())).thenReturn(Map.of());
+        when(scoringService.rank(any(), any())).thenReturn(List.of(
+                new ScoredSignal(first, BigDecimal.valueOf(0.9)),
+                new ScoredSignal(second, BigDecimal.valueOf(0.8))));
+        // Fixed ₹50k sizing -> 20 shares @ 2400 = ₹48k each; only ₹74k available.
+        when(broker.getAvailableMargin()).thenReturn(BigDecimal.valueOf(74_000));
+        when(sizingService.calculate(any(), any(), any(), any())).thenReturn(20);
+        when(db.createPendingPosition(any(), any(), anyInt())).thenReturn(10L);
+        when(broker.placeLimitOrder(anyString(), anyInt(), any(), anyString())).thenReturn("ORD1");
+
+        engine.runCoreLoop();
+
+        verify(broker, times(1)).placeLimitOrder(anyString(), anyInt(), any(BigDecimal.class), anyString());
+        verify(broker).placeLimitOrder(eq("RELIANCE"), eq(20), any(BigDecimal.class), eq("pos_10"));
+    }
+
+    @Test
     @DisplayName("runCoreLoop handles BrokerTokenException gracefully")
     void runCoreLoop_tokenExpired_logsAndContinues() {
         when(db.getConnectedUsers()).thenReturn(List.of(userConfig));
